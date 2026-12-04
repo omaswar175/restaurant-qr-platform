@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import math
@@ -5,7 +6,8 @@ from decimal import Decimal
 import qrcode
 import qrcode.image.svg
 from django.conf import settings
-from django.shortcuts import render, get_object_or_404
+from django.contrib.admin.views.decorators import staff_member_required
+from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from asgiref.sync import async_to_sync
@@ -239,3 +241,89 @@ def api_complete_payment(request, table_slug):
     table.save(update_fields=["status"])
     broadcast_live({"event": "TABLE_UPDATE", "table": table.number, "status": "AVAILABLE"})
     return JsonResponse({"ok": True})
+
+
+# --- MANAGER ADMIN DASHBOARD (Add/Delete Tables & Menu, Auto-Generate QRs) ---
+
+@staff_member_required(login_url="/admin/login/")
+def manager_dashboard(request):
+    base_url = request.build_absolute_uri("/").rstrip("/")
+    message = None
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        if action == "add_table":
+            number = request.POST.get("number", "").strip()
+            capacity = int(request.POST.get("capacity") or 4)
+            wifi_ssid = request.POST.get("wifi_ssid", "DemoBistro_Guest").strip()
+            wifi_password = request.POST.get("wifi_password", "bistro2026").strip()
+            if number:
+                clean_num = number.upper().lstrip("T")
+                slug = f"t{clean_num.lower()}"
+                DiningTable.objects.get_or_create(
+                    slug=slug,
+                    defaults={
+                        "number": clean_num,
+                        "capacity": capacity,
+                        "wifi_ssid": wifi_ssid,
+                        "wifi_password": wifi_password,
+                    },
+                )
+                broadcast_live({"event": "TABLE_UPDATE", "table": clean_num, "status": "AVAILABLE"})
+                message = f"Table {clean_num} added with live QR code!"
+
+        elif action == "add_menu":
+            name = request.POST.get("name", "").strip()
+            category = request.POST.get("category", "MAINS")
+            station = request.POST.get("station", "CURRY")
+            price = request.POST.get("price") or 0
+            prep_time = int(request.POST.get("prep_time") or 12)
+            description = request.POST.get("description", "").strip()
+            allergens = request.POST.get("allergens", "").strip()
+            is_veg = request.POST.get("is_veg") == "on"
+            if name:
+                MenuItem.objects.create(
+                    name=name,
+                    category=category,
+                    station=station,
+                    price=price,
+                    prep_time_mins=prep_time,
+                    description=description,
+                    allergens=allergens,
+                    is_veg=is_veg,
+                    is_available=True,
+                )
+                message = f"'{name}' added to the live menu!"
+
+    tables_with_qr = []
+    for t in DiningTable.objects.all().order_by("id"):
+        table_url = f"{base_url}/t/{t.slug}/"
+        qr_img = qrcode.make(table_url)
+        buf = io.BytesIO()
+        qr_img.save(buf, format="PNG")
+        qr_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+        tables_with_qr.append({"table": t, "url": table_url, "qr_b64": qr_b64})
+
+    menu_items = MenuItem.objects.all().order_by("category", "name")
+    ctx = base_context()
+    ctx.update({
+        "tables_with_qr": tables_with_qr,
+        "menu_items": menu_items,
+        "message": message,
+    })
+    return render(request, "staff/manager.html", ctx)
+
+
+@staff_member_required(login_url="/admin/login/")
+@require_POST
+def delete_menu_item(request, item_id):
+    get_object_or_404(MenuItem, id=item_id).delete()
+    return redirect("manager_dashboard")
+
+
+@staff_member_required(login_url="/admin/login/")
+@require_POST
+def delete_table(request, table_id):
+    get_object_or_404(DiningTable, id=table_id).delete()
+    return redirect("manager_dashboard")

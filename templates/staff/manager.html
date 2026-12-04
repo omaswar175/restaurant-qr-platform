@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Manager Admin — {{ brand_name|default:"TableFlow" }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<style>
+    .mgr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px; }
+    @media (max-width: 900px) { .mgr-grid { grid-template-columns: 1fr; } }
+    .mgr-card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
+    .mgr-card h2 { margin-top: 0; font-size: 1.15rem; color: #f8fafc; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .mgr-input, .mgr-select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; box-sizing: border-box; margin-bottom: 10px; }
+    .btn-primary { background: #10b981; color: #052e16; font-weight: 700; border: none; padding: 11px 18px; border-radius: 8px; cursor: pointer; width: 100%; }
+    .btn-danger { background: #ef4444; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+    .qr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin-top: 16px; }
+    .qr-box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 14px; text-align: center; }
+    .qr-box img { width: 140px; height: 140px; background: #fff; padding: 6px; border-radius: 8px; }
+    .menu-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    .menu-table th, .menu-table td { padding: 10px; border-bottom: 1px solid #334155; text-align: left; }
+    .toast { background: #065f46; color: #ecfdf5; padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell">
+    <header class="dash-header">
+        <div>
+            <h1>Manager Admin Dashboard</h1>
+            <p class="sub">Add Tables & Auto-Generate QRs • Manage Live Menu</p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <a href="{% url 'qr_print_sheet' %}" class="btn-primary" style="text-decoration:none; width:auto;">🖨️ Print All QRs</a>
+            <a href="{% url 'staff_floor_map' %}" class="btn-primary" style="text-decoration:none; width:auto; background:#3b82f6; color:#fff;">🗺️ Floor Map</a>
+            <a href="{% url 'kitchen_display' %}" class="btn-primary" style="text-decoration:none; width:auto; background:#f59e0b; color:#111;">🍳 KDS</a>
+        </div>
+    </header>
+
+    {% if message %}
+    <div class="toast">✅ {{ message }}</div>
+    {% endif %}
+
+    <div class="mgr-grid">
+        <div class="mgr-card">
+            <h2>➕ Add New Table (Auto-Generates QR)</h2>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_table">
+                <div class="form-row">
+                    <div>
+                        <label>Table Number (e.g., 7, 8, 12)</label>
+                        <input type="text" name="number" class="mgr-input" placeholder="7" required>
+                    </div>
+                    <div>
+                        <label>Seat Capacity</label>
+                        <input type="number" name="capacity" class="mgr-input" value="4" min="1" max="20">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label>Guest Wi-Fi Name</label>
+                        <input type="text" name="wifi_ssid" class="mgr-input" value="DemoBistro_Guest">
+                    </div>
+                    <div>
+                        <label>Guest Wi-Fi Password</label>
+                        <input type="text" name="wifi_password" class="mgr-input" value="bistro2026">
+                    </div>
+                </div>
+                <button type="submit" class="btn-primary">Create Table & Generate QR</button>
+            </form>
+        </div>
+
+        <div class="mgr-card">
+            <h2>🍽️ Add Menu Item</h2>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_menu">
+                <div class="form-row">
+                    <div>
+                        <label>Dish Name</label>
+                        <input type="text" name="name" class="mgr-input" placeholder="Paneer Tikka Masala" required>
+                    </div>
+                    <div>
+                        <label>Price (₹)</label>
+                        <input type="number" step="0.01" name="price" class="mgr-input" placeholder="280" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label>Menu Category</label>
+                        <select name="category" class="mgr-select">
+                            <option value="STARTERS">Starters</option>
+                            <option value="MAINS" selected>Mains</option>
+                            <option value="BREADS">Breads</option>
+                            <option value="DRINKS">Drinks</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Kitchen Station (KDS Tag)</label>
+                        <select name="station" class="mgr-select">
+                            <option value="TANDOOR">Tandoor</option>
+                            <option value="CURRY" selected>Curry</option>
+                            <option value="DRINKS">Drinks</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label>Prep Time (mins)</label>
+                        <input type="number" name="prep_time" class="mgr-input" value="15">
+                    </div>
+                    <div>
+                        <label>Allergens (optional)</label>
+                        <input type="text" name="allergens" class="mgr-input" placeholder="Dairy, Nuts">
+                    </div>
+                </div>
+                <input type="text" name="description" class="mgr-input" placeholder="Short description (e.g., Chargrilled cottage cheese in rich tomato gravy)">
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+                    <input type="checkbox" name="is_veg" checked> Pure Vegetarian (Green Dot)
+                </label>
+                <button type="submit" class="btn-primary">Add Dish to Menu</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="mgr-card" style="margin-bottom: 32px;">
+        <h2>📱 Active Tables & Instant QR Codes ({{ tables_with_qr|length }} Tables)</h2>
+        <div class="qr-list">
+            {% for item in tables_with_qr %}
+            <div class="qr-box">
+                <h3 style="margin:0 0 8px;">Table {{ item.table.number }} ({{ item.table.capacity }} Seats)</h3>
+                <img src="data:image/png;base64,{{ item.qr_b64 }}" alt="QR Table {{ item.table.number }}">
+                <p style="font-size:0.75rem; color:#94a3b8; word-break:break-all; margin:8px 0;">{{ item.url }}</p>
+                <div style="display:flex; gap:6px; justify-content:center;">
+                    <a href="data:image/png;base64,{{ item.qr_b64 }}" download="Table_{{ item.table.number }}_QR.png" class="btn-primary" style="padding:6px 10px; font-size:0.8rem; text-decoration:none;">Download PNG</a>
+                    <form method="POST" action="{% url 'delete_table' item.table.id %}" onsubmit="return confirm('Delete Table {{ item.table.number }}?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-danger">Delete</button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="mgr-card">
+        <h2>📋 Live Menu Items ({{ menu_items|length }} Dishes)</h2>
+        <table class="menu-table">
+            <thead>
+                <tr>
+                    <th>Dish</th>
+                    <th>Category</th>
+                    <th>KDS Station</th>
+                    <th>Price</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dish in menu_items %}
+                <tr>
+                    <td>
+                        <strong>{% if dish.is_veg %}🟢{% else %}🔴{% endif %} {{ dish.name }}</strong>
+                        {% if dish.description %}<br><small style="color:#94a3b8;">{{ dish.description }}</small>{% endif %}
+                    </td>
+                    <td>{{ dish.category }}</td>
+                    <td>{{ dish.station }}</td>
+                    <td>₹{{ dish.price }}</td>
+                    <td>
+                        <form method="POST" action="{% url 'delete_menu_item' dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-danger">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
