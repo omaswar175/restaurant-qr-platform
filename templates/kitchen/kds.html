@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Kitchen Display System (KDS){% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="dash-container">
+    <header class="dash-header">
+        <h1>🔥 Live Kitchen Display System (KDS)</h1>
+        <span id="wsStatus" class="status-pill online">● Live Sync</span>
+    </header>
+
+    <div class="kds-grid" id="kdsBoard">
+        {% for order in orders %}
+        <div class="ticket-card" id="order-{{ order.id }}">
+            <div class="ticket-head">
+                <strong>Table {{ order.table.number }} • #{{ order.id }}</strong>
+                <span class="badge">{{ order.get_status_display }}</span>
+            </div>
+            <ul class="ticket-items">
+                {% for item in order.items.all %}
+                <li>
+                    <span class="station-tag {{ item.menu_item.station|lower }}">{{ item.menu_item.station }}</span>
+                    <strong>{{ item.quantity }}× {{ item.menu_item.name }}</strong>
+                    <small>({{ item.spice_level }})</small>
+                </li>
+                {% endfor %}
+            </ul>
+            <button class="btn-ready" onclick="markOrderReady({{ order.id }})">✔ Mark Ready to Serve</button>
+        </div>
+        {% empty %}
+        <p id="noOrdersMsg">No active kitchen tickets right now.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/realtime.js' %}"></script>
+{% endblock %}

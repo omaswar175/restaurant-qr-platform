@@ -1,0 +1,27 @@
+* { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+body { margin: 0; background: #0f172a; color: #f8fafc; }
+.dash-container { max-width: 1300px; margin: 0 auto; padding: 20px; }
+.dash-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 14px; margin-bottom: 20px; }
+.kpi-bar { display: flex; gap: 18px; align-items: center; }
+.status-pill.online { background: #064e3b; color: #34d399; padding: 5px 12px; border-radius: 20px; font-size: 0.85rem; }
+.kds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.ticket-card { background: #1e293b; border-radius: 12px; padding: 16px; border-top: 4px solid #f59e0b; }
+.ticket-head { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.ticket-items { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.station-tag { font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: 700; margin-right: 6px; }
+.station-tag.tandoor { background: #9a3412; color: #fed7aa; }
+.station-tag.curry { background: #854d0e; color: #fef08a; }
+.station-tag.drinks { background: #1e40af; color: #bfdbfe; }
+.btn-ready { width: 100%; padding: 10px; background: #16a34a; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+.floor-layout { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+.tables-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+.table-tile { background: #1e293b; padding: 18px; border-radius: 12px; text-align: center; border: 2px solid #334155; display: flex; flex-direction: column; gap: 6px; }
+.table-tile.status-available { border-color: #22c55e; }
+.table-tile.status-ordering { border-color: #3b82f6; }
+.table-tile.status-eating { border-color: #f59e0b; }
+.table-tile.status-bill { border-color: #a855f7; background: #2e1065; }
+.table-tile.status-help { border-color: #ef4444; background: #450a0a; }
+.qr-link { color: #38bdf8; font-size: 0.8rem; text-decoration: none; margin-top: 6px; }
+.alerts-panel { background: #1e293b; padding: 16px; border-radius: 12px; }
+.alert-item { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #ef4444; }
+.btn-resolve { background: #2563eb; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Printable Table QR Codes — {{ restaurant_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; padding: 20px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; max-width: 960px; margin: 0 auto 24px; background: #fff; padding: 16px 20px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .toolbar h1 { margin: 0; font-size: 1.25rem; }
+    .btn-print { background: #111827; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .qr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; max-width: 960px; margin: 0 auto; }
+    .qr-card { background: #fff; border: 2px dashed #94a3b8; border-radius: 14px; padding: 20px; text-align: center; page-break-inside: avoid; }
+    .qr-card h2 { margin: 6px 0; font-size: 1.5rem; color: #e85d04; }
+    .qr-box svg { width: 165px; height: 165px; margin: 10px auto; display: block; }
+    .qr-url { font-size: 0.7rem; color: #64748b; word-break: break-all; }
+    .brand-foot { font-size: 0.75rem; color: #475569; font-weight: 600; margin-top: 10px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+    @media print {
+        .toolbar { display: none; }
+        body { background: #fff; padding: 0; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+    <div>
+        <h1>{{ restaurant_name }} — Printable Table QR Standees</h1>
+        <small>Print and place on each dining table</small>
+    </div>
+    <button class="btn-print" onclick="window.print()">🖨️ Print All QR Codes</button>
+</div>
+
+<div class="qr-grid">
+    {% for card in qr_cards %}
+    <div class="qr-card">
+        <strong>{{ restaurant_name }}</strong>
+        <h2>TABLE {{ card.number }}</h2>
+        <div class="qr-box">{{ card.svg|safe }}</div>
+        <p style="font-size:0.85rem; font-weight:600; margin:4px 0;">Scan to View Menu & Order</p>
+        <div class="qr-url">{{ card.url }}</div>
+        <div class="brand-foot">Powered by {{ brand_name }}</div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

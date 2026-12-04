@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Table {{ table.number }} — {{ restaurant_name }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/customer.css' %}">{% endblock %}
+
+{% block content %}
+<div class="app-shell" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
+    <header class="top-bar">
+        <div>
+            <h1>{{ restaurant_name }}</h1>
+            <span class="badge">Table {{ table.number }} • Powered by {{ brand_name }}</span>
+        </div>
+        <div class="header-actions">
+            <button class="btn-pill" onclick="document.getElementById('wifiModal').showModal()">📶 Wi-Fi</button>
+            <button class="btn-pill alert-btn" onclick="document.getElementById('waiterModal').showModal()">🔔 Service</button>
+        </div>
+    </header>
+
+    {% if active_orders %}
+    <section class="live-tracker">
+        <strong>🍳 Active Orders at Table {{ table.number }}</strong>
+        {% for order in active_orders %}
+        <div class="tracker-row">
+            <span>Order #{{ order.id }} — <b>{{ order.get_status_display }}</b></span>
+            <span>₹{{ order.total_amount }}</span>
+        </div>
+        {% endfor %}
+        <a href="{% url 'customer_checkout' table.slug %}" class="btn-secondary">View Bill & Pay →</a>
+    </section>
+    {% endif %}
+
+    <nav class="category-tabs">
+        <button class="tab active" onclick="filterMenu('ALL', this)">All</button>
+        <button class="tab" onclick="filterMenu('STARTERS', this)">Starters</button>
+        <button class="tab" onclick="filterMenu('MAINS', this)">Mains</button>
+        <button class="tab" onclick="filterMenu('BREADS', this)">Breads</button>
+        <button class="tab" onclick="filterMenu('BEVERAGES', this)">Drinks</button>
+    </nav>
+
+    <main class="menu-list">
+        {% for item in menu_items %}
+        <article class="dish-card" data-category="{{ item.category }}">
+            <div class="dish-info">
+                <div class="dish-title">
+                    <span class="veg-dot {% if not item.is_veg %}non-veg{% endif %}"></span>
+                    <h3>{{ item.name }}</h3>
+                </div>
+                <p class="desc">{{ item.description }}</p>
+                <div class="meta">
+                    <span>₹{{ item.price }}</span>
+                    <span>• ⏱ {{ item.prep_time_mins }}m</span>
+                    {% if item.allergens %}<span class="allergen">⚠ {{ item.allergens }}</span>{% endif %}
+                </div>
+            </div>
+            <div class="dish-actions">
+                <select id="spice-{{ item.id }}" class="spice-select">
+                    <option value="Mild">Mild</option>
+                    <option value="Medium" selected>Medium</option>
+                    <option value="Spicy">Spicy 🔥</option>
+                </select>
+                <button class="btn-add" onclick="addToCart({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }})">+ Add</button>
+            </div>
+        </article>
+        {% empty %}
+        <p class="empty-msg">No menu items added yet. Add dishes in <code>/admin/</code>.</p>
+        {% endfor %}
+    </main>
+
+    <div id="cartBar" class="cart-bar hidden">
+        <div>
+            <span id="cartCount">0 items</span>
+            <strong id="cartTotal">₹0</strong>
+        </div>
+        <button class="btn-primary" onclick="placeOrder('{{ table.slug }}')">Place Order →</button>
+    </div>
+</div>
+
+<dialog id="wifiModal" class="modal">
+    <h3>Free Guest Wi-Fi</h3>
+    <p>Network: <strong>{{ table.wifi_ssid }}</strong></p>
+    <p>Password: <code>{{ table.wifi_password }}</code></p>
+    <button class="btn-primary" onclick="this.closest('dialog').close()">Close</button>
+</dialog>
+
+<dialog id="waiterModal" class="modal">
+    <h3>Quick Table Assistance</h3>
+    <div class="quick-grid">
+        <button onclick="sendAlert('{{ table.slug }}', 'WATER')">💧 Water Refill</button>
+        <button onclick="sendAlert('{{ table.slug }}', 'NAPKINS')">🧻 Napkins</button>
+        <button onclick="sendAlert('{{ table.slug }}', 'WAITER')">🙋 Call Waiter</button>
+        <button onclick="sendAlert('{{ table.slug }}', 'BILL')">🧾 Request Bill</button>
+    </div>
+    <button class="btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/cart.js' %}"></script>
+{% endblock %}

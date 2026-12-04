@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Staff Floor Map & Alerts{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="dash-container">
+    <header class="dash-header">
+        <h1>🗺️ Live Floor & Service Monitor</h1>
+        <div class="kpi-bar">
+            <span>Total Orders: <strong>{{ total_orders }}</strong></span>
+            <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
+            <span id="wsStatus" class="status-pill online">● Live Sync</span>
+        </div>
+    </header>
+
+    <div class="floor-layout">
+        <section class="tables-grid">
+            {% for t in tables %}
+            <div class="table-tile status-{{ t.status|lower }}" id="table-tile-{{ t.number }}">
+                <h2>T{{ t.number }}</h2>
+                <span class="table-status">{{ t.get_status_display }}</span>
+                <small>{{ t.capacity }} Seats</small>
+                <a href="{% url 'customer_menu' t.slug %}" target="_blank" class="qr-link">Open QR View ↗</a>
+            </div>
+            {% endfor %}
+        </section>
+
+        <aside class="alerts-panel">
+            <h3>🔔 Active Waiter Alerts</h3>
+            <div id="alertsFeed">
+                {% for alert in alerts %}
+                <div class="alert-item" id="alert-{{ alert.id }}">
+                    <div>
+                        <strong>Table {{ alert.table.number }}</strong>
+                        <p>{{ alert.get_alert_type_display }}</p>
+                    </div>
+                    <button class="btn-resolve" onclick="resolveAlert({{ alert.id }})">Done</button>
+                </div>
+                {% empty %}
+                <p id="noAlertsMsg">All tables served — no pending alerts.</p>
+                {% endfor %}
+            </div>
+        </aside>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/realtime.js' %}"></script>
+{% endblock %}

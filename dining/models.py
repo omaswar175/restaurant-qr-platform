@@ -1,0 +1,114 @@
+from django.db import models
+from django.utils import timezone
+
+
+class DiningTable(models.Model):
+    STATUS_CHOICES = [
+        ("AVAILABLE", "Available"),
+        ("ORDERING", "Ordering"),
+        ("EATING", "Eating"),
+        ("BILL", "Bill Requested"),
+        ("HELP", "Needs Assistance"),
+    ]
+
+    number = models.PositiveIntegerField(unique=True)
+    slug = models.SlugField(unique=True, help_text="e.g., t1, t5")
+    capacity = models.PositiveIntegerField(default=4)
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="AVAILABLE")
+    wifi_ssid = models.CharField(max_length=60, default="Zaika_Guest_5G")
+    wifi_password = models.CharField(max_length=60, default="spice2026")
+
+    class Meta:
+        ordering = ["number"]
+
+    def __str__(self):
+        return f"Table {self.number} ({self.get_status_display()})"
+
+
+class MenuItem(models.Model):
+    STATION_CHOICES = [
+        ("TANDOOR", "Tandoor"),
+        ("CURRY", "Curry Kitchen"),
+        ("DRINKS", "Bar & Drinks"),
+    ]
+    CATEGORY_CHOICES = [
+        ("STARTERS", "Starters"),
+        ("MAINS", "Main Course"),
+        ("BREADS", "Breads & Rice"),
+        ("BEVERAGES", "Beverages"),
+        ("DESSERTS", "Desserts"),
+    ]
+
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+    price = models.DecimalField(max_digits=8, decimal_places=2)
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="MAINS")
+    station = models.CharField(max_length=15, choices=STATION_CHOICES, default="CURRY")
+    is_veg = models.BooleanField(default=True)
+    prep_time_mins = models.PositiveIntegerField(default=15)
+    allergens = models.CharField(max_length=120, blank=True, help_text="e.g., Dairy, Nuts, Gluten")
+    image_url = models.URLField(blank=True)
+    is_available = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.name} (₹{self.price})"
+
+
+class Order(models.Model):
+    STATUS_CHOICES = [
+        ("PENDING", "Received"),
+        ("PREPARING", "Preparing"),
+        ("READY", "Ready to Serve"),
+        ("SERVED", "Served"),
+        ("PAID", "Paid"),
+    ]
+
+    table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="orders")
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="PENDING")
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tip_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    split_count = models.PositiveIntegerField(default=1)
+    payment_method = models.CharField(max_length=20, blank=True, help_text="UPI, CARD, CASH")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Order #{self.id} - Table {self.table.number}"
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    menu_item = models.ForeignKey(MenuItem, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField(default=1)
+    spice_level = models.CharField(max_length=20, default="Medium")
+    portion = models.CharField(max_length=20, default="Regular")
+    notes = models.CharField(max_length=200, blank=True)
+    station_done = models.BooleanField(default=False)
+
+    def subtotal(self):
+        return self.menu_item.price * self.quantity
+
+    def __str__(self):
+        return f"{self.quantity}x {self.menu_item.name}"
+
+
+class ServiceAlert(models.Model):
+    ALERT_TYPES = [
+        ("WATER", "Water Refill"),
+        ("NAPKINS", "Napkins / Cutlery"),
+        ("WAITER", "Call Waiter"),
+        ("BILL", "Request Bill"),
+    ]
+
+    table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="alerts")
+    alert_type = models.CharField(max_length=15, choices=ALERT_TYPES)
+    is_resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Table {self.table.number}: {self.get_alert_type_display()}"

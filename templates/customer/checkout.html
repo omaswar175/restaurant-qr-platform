@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Checkout — Table {{ table.number }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/customer.css' %}">{% endblock %}
+
+{% block content %}
+<div class="app-shell">
+    <header class="top-bar">
+        <a href="{% url 'customer_menu' table.slug %}" class="btn-pill">← Menu</a>
+        <h2>Table {{ table.number }} Bill</h2>
+    </header>
+
+    <section class="bill-card">
+        <h3>Order Summary</h3>
+        {% for order in orders %}
+            {% for item in order.items.all %}
+            <div class="bill-row">
+                <span>{{ item.quantity }}× {{ item.menu_item.name }} ({{ item.spice_level }})</span>
+                <span>₹{{ item.subtotal }}</span>
+            </div>
+            {% endfor %}
+        {% empty %}
+            <p>No unpaid orders for this table.</p>
+        {% endfor %}
+        <hr>
+        <div class="bill-row total">
+            <span>Subtotal</span>
+            <span id="baseSubtotal" data-amount="{{ subtotal }}">₹{{ subtotal }}</span>
+        </div>
+    </section>
+
+    <section class="bill-card">
+        <h3>Split Bill & Tip</h3>
+        <label>Split Equally Between:
+            <select id="splitCount" onchange="recalculateBill()">
+                <option value="1">1 Person (Full Bill)</option>
+                <option value="2">2 People</option>
+                <option value="3">3 People</option>
+                <option value="4">4 People</option>
+            </select>
+        </label>
+
+        <div class="tip-row">
+            <button type="button" class="btn-pill" onclick="setTip(0)">No Tip</button>
+            <button type="button" class="btn-pill" onclick="setTip(20)">₹20</button>
+            <button type="button" class="btn-pill" onclick="setTip(50)">₹50</button>
+            <button type="button" class="btn-pill" onclick="setTip(100)">₹100</button>
+        </div>
+
+        <div class="bill-row highlight">
+            <span>Per Person Share</span>
+            <strong id="perPersonAmount">₹{{ subtotal }}</strong>
+        </div>
+
+        <label>Payment Mode:
+            <select id="payMethod">
+                <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
+                <option value="CARD">Credit / Debit Card</option>
+                <option value="CASH">Pay Cash at Counter</option>
+            </select>
+        </label>
+
+        <button class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">Confirm & Pay Now</button>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/cart.js' %}"></script>
+{% endblock %}
