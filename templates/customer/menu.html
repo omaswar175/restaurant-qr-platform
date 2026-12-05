@@ -17,12 +17,25 @@
         </div>
     </header>
 
-    {% if active_orders %}
-    <section class="live-tracker">
-        <strong>🍳 Active Orders at Table {{ table.number }}</strong>
+{% if active_orders %}
+    <section class="live-tracker" id="liveTracker">
+        <strong>🍳 Live Order Tracker — Table {{ table.number }}</strong>
         {% for order in active_orders %}
-        <div class="tracker-row">
-            <span>Order #{{ order.id }} — <b>{{ order.get_status_display }}</b></span>
+        <div class="tracker-row" id="cust-order-{{ order.id }}" style="padding:8px 0; border-bottom:1px dashed #cbd5e1;">
+            <div>
+                <div><strong>Order #{{ order.id }}</strong> — <span class="order-status-text">
+                    {% if order.status == 'PREPARING' %}
+                        🔥 Chef is cooking ({{ order.estimated_mins|default:15 }} mins)
+                    {% elif order.status == 'READY' %}
+                        ✅ Ready to Serve!
+                    {% else %}
+                        ⏳ Sent to Kitchen
+                    {% endif %}
+                </span></div>
+                {% if order.status == 'PREPARING' and order.prep_started_at %}
+                <small class="cust-countdown" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}" style="color:#ea580c; font-weight:700;"></small>
+                {% endif %}
+            </div>
             <span>₹{{ order.total_amount }}</span>
         </div>
         {% endfor %}
@@ -63,7 +76,7 @@
             </div>
         </article>
         {% empty %}
-        <p class="empty-msg">No menu items added yet. Add dishes in <code>/admin/</code>.</p>
+        <p class="empty-msg">No menu items added yet. Add dishes in <code>/staff/manager/</code>.</p>
         {% endfor %}
     </main>
 
@@ -95,6 +108,30 @@
 </dialog>
 {% endblock %}
 
+
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}"></script>
+<script src="{% static 'js/cart.js' %}?v=2"></script>
+<script>
+// Live countdown on customer phone
+setInterval(() => {
+    document.querySelectorAll(".cust-countdown[data-start]").forEach(el => {
+        const start = new Date(el.dataset.start).getTime();
+        const totalMs = parseInt(el.dataset.mins, 10) * 60000;
+        const leftMs = Math.max(0, (start + totalMs) - Date.now());
+        const mins = Math.floor(leftMs / 60000);
+        const secs = Math.floor((leftMs % 60000) / 1000).toString().padStart(2, "0");
+        el.textContent = leftMs > 0 ? `⏱ Estimated time remaining: ${mins}m ${secs}s` : `🍽️ Finishing up now!`;
+    });
+}, 1000);
+
+// Listen for live KDS updates over WebSocket
+const proto = window.location.protocol === "https:" ? "wss" : "ws";
+const custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+custSocket.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.event === "ORDER_STATUS" && String(data.table) === "{{ table.number }}") {
+        window.location.reload();
+    }
+};
+</script>
 {% endblock %}

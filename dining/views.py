@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert
+from django.utils import timezone
 
 
 def broadcast_live(payload):
@@ -199,14 +200,37 @@ def api_call_waiter(request, table_slug):
     return JsonResponse({"ok": True})
 
 
+
 @require_POST
 def api_update_order_status(request, order_id):
     order = get_object_or_404(Order, id=order_id)
     data = json.loads(request.body)
-    order.status = data.get("status", "READY")
-    order.save(update_fields=["status"])
-    broadcast_live({"event": "ORDER_STATUS", "order_id": order.id, "status": order.status})
+    new_status = data.get("status", "READY")
+    est_mins = data.get("estimated_mins")
+
+    order.status = new_status
+    update_fields = ["status"]
+
+    if new_status == "PREPARING":
+        order.prep_started_at = timezone.now()
+        update_fields.append("prep_started_at")
+        if est_mins is not None:
+            order.estimated_mins = int(est_mins)
+            update_fields.append("estimated_mins")
+
+    order.save(update_fields=update_fields)
+
+    broadcast_live({
+        "event": "ORDER_STATUS",
+        "order_id": order.id,
+        "table": order.table.number,
+        "status": order.status,
+        "status_display": order.get_status_display(),
+        "estimated_mins": order.estimated_mins,
+        "prep_started_at": order.prep_started_at.isoformat() if order.prep_started_at else None,
+    })
     return JsonResponse({"ok": True})
+
 
 
 @require_POST

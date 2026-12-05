@@ -70,6 +70,8 @@ class Order(models.Model):
     split_count = models.PositiveIntegerField(default=1)
     payment_method = models.CharField(max_length=20, blank=True, help_text="UPI, CARD, CASH")
     created_at = models.DateTimeField(default=timezone.now)
+    estimated_mins = models.PositiveIntegerField(null=True, blank=True)
+    prep_started_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
