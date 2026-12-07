@@ -5,6 +5,355 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/customer.css' %}">{% endblock %}
 
 {% block content %}
+<style>
+    /* 3D ROTATING PLATTER INTRO OVERLAY */
+    #heroShowcase {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: radial-gradient(circle at 65% 40%, #d97706 0%, #78350f 55%, #1c1917 100%);
+        color: #fffbeb;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 22px 20px 28px;
+        box-sizing: border-box;
+        transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease, background 0.8s ease;
+    }
+    #heroShowcase.dismissed {
+        transform: translateY(-100%);
+        opacity: 0;
+        pointer-events: none;
+    }
+    .showcase-nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        z-index: 10;
+    }
+    .showcase-brand {
+        font-weight: 800;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        font-size: 0.9rem;
+        color: #fde68a;
+    }
+    .btn-skip-intro {
+        background: rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(8px);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .giant-bg-word {
+        position: absolute;
+        top: 15%;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: clamp(4rem, 18vw, 10rem);
+        font-weight: 900;
+        letter-spacing: 6px;
+        color: rgba(255, 251, 235, 0.14);
+        text-transform: uppercase;
+        white-space: nowrap;
+        pointer-events: none;
+        user-select: none;
+    }
+    .platter-stage {
+        position: relative;
+        width: 100%;
+        height: 300px;
+        margin: 8px auto;
+        perspective: 1000px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 5;
+    }
+    .pedestal-disc {
+        position: absolute;
+        bottom: 24px;
+        width: 260px;
+        height: 70px;
+        background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%);
+        border-radius: 50%;
+        box-shadow: 0 22px 45px rgba(0, 0, 0, 0.65), inset 0 4px 10px #fff;
+        transform: rotateX(62deg);
+    }
+    .pedestal-pillar {
+        position: absolute;
+        bottom: -22px;
+        width: 86px;
+        height: 62px;
+        background: linear-gradient(90deg, #94a3b8, #f1f5f9, #64748b);
+        border-radius: 0 0 18px 18px;
+    }
+    .platter-orbit {
+        position: relative;
+        width: 260px;
+        height: 220px;
+        transform-style: preserve-3d;
+    }
+    .orbit-dish {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 110px;
+        height: 110px;
+        margin-left: -55px;
+        margin-top: -55px;
+        border-radius: 50%;
+        overflow: hidden;
+        border: 3px solid rgba(255, 255, 255, 0.9);
+        box-shadow: 0 14px 28px rgba(0, 0, 0, 0.55);
+        transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease;
+        cursor: pointer;
+        background: #1e293b;
+    }
+    .orbit-dish img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .showcase-details {
+        z-index: 10;
+        max-width: 440px;
+        margin: 0 auto;
+        width: 100%;
+    }
+    .showcase-kicker {
+        font-size: 0.72rem;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: #fde68a;
+        font-weight: 700;
+    }
+    .showcase-title {
+        font-size: 1.9rem;
+        font-weight: 800;
+        margin: 4px 0 6px;
+        line-height: 1.1;
+    }
+    .showcase-desc {
+        font-size: 0.88rem;
+        color: rgba(255, 251, 235, 0.85);
+        margin: 0 0 14px;
+        line-height: 1.4;
+    }
+    .showcase-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .showcase-price {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: #fff;
+    }
+    .showcase-cta-group {
+        display: flex;
+        gap: 8px;
+    }
+    .btn-hero-add {
+        background: #f59e0b;
+        color: #1c1917;
+        border: none;
+        padding: 11px 16px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.88rem;
+        cursor: pointer;
+    }
+    .btn-hero-menu {
+        background: #ffffff;
+        color: #0f172a;
+        border: none;
+        padding: 11px 18px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 0.88rem;
+        cursor: pointer;
+    }
+    .orbit-dots {
+        display: flex;
+        justify-content: center;
+        gap: 7px;
+        margin-top: 12px;
+    }
+    .orbit-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.35);
+        cursor: pointer;
+    }
+    .orbit-dot.active {
+        width: 22px;
+        border-radius: 999px;
+        background: #fde68a;
+    }
+
+    /* TABLE PLAY LOUNGE MODAL */
+    .game-modal {
+        width: min(94vw, 440px);
+        background: #0f172a;
+        color: #f8fafc;
+        border: 1px solid #334155;
+        border-radius: 18px;
+        padding: 18px;
+    }
+    .game-modal::backdrop { background: rgba(0, 0, 0, 0.72); }
+    .game-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin: 12px 0 16px;
+    }
+    .g-tab {
+        background: #1e293b;
+        color: #cbd5e1;
+        border: 1px solid #334155;
+        padding: 8px 4px;
+        border-radius: 10px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .g-tab.active {
+        background: #f59e0b;
+        color: #111827;
+        border-color: #fbbf24;
+    }
+    .ttt-board {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        max-width: 250px;
+        margin: 12px auto;
+    }
+    .ttt-cell {
+        height: 74px;
+        background: #1e293b;
+        border: 1px solid #475569;
+        border-radius: 12px;
+        font-size: 1.9rem;
+        font-weight: 900;
+        color: #f8fafc;
+        cursor: pointer;
+    }
+    .wheel-wrap {
+        position: relative;
+        width: 210px;
+        height: 210px;
+        margin: 12px auto;
+    }
+    .wheel-disc {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        border: 5px solid #fde68a;
+        background: conic-gradient(
+            #d97706 0deg 60deg,
+            #059669 60deg 120deg,
+            #2563eb 120deg 180deg,
+            #dc2626 180deg 240deg,
+            #7c3aed 240deg 300deg,
+            #0d9488 300deg 360deg
+        );
+        transition: transform 3.2s cubic-bezier(0.17, 0.67, 0.14, 0.99);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 0.85rem;
+        text-align: center;
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5);
+    }
+    .wheel-pointer {
+        position: absolute;
+        top: -12px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 1.4rem;
+        z-index: 5;
+    }
+    .perk-ticket {
+        background: linear-gradient(135deg, #065f46, #047857);
+        border: 1px dashed #6ee7b7;
+        padding: 12px;
+        border-radius: 12px;
+        margin-top: 12px;
+        text-align: center;
+    }
+    .buzzer-btn {
+        width: 140px;
+        height: 140px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #ef4444, #991b1b);
+        border: 5px solid #fca5a5;
+        color: #fff;
+        font-size: 1.15rem;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 10px 25px rgba(239, 68, 68, 0.45);
+        margin: 10px auto;
+        display: block;
+    }
+    .buzzer-btn:active { transform: scale(0.94); }
+    .icebreaker-card {
+        background: #1e293b;
+        border: 1px solid #475569;
+        border-radius: 14px;
+        padding: 18px;
+        text-align: center;
+        font-size: 1.05rem;
+        font-weight: 600;
+        line-height: 1.45;
+        min-height: 90px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+</style>
+
+<!-- FULL-SCREEN 3D ROTATING PLATTER INTRO -->
+<section id="heroShowcase">
+    <div class="showcase-nav">
+        <span class="showcase-brand">✦ {{ restaurant_name }} • Table {{ table.number }}</span>
+        <button type="button" class="btn-skip-intro" onclick="enterFullMenu()">Open Menu ✕</button>
+    </div>
+
+    <div class="giant-bg-word" id="heroBgWord">FLAVOUR</div>
+
+    <div class="platter-stage" id="platterStage">
+        <div class="pedestal-pillar"></div>
+        <div class="pedestal-disc"></div>
+        <div class="platter-orbit" id="platterOrbit"></div>
+    </div>
+
+    <div class="showcase-details">
+        <div class="showcase-kicker" id="heroCategory">CHEF'S SIGNATURE</div>
+        <h2 class="showcase-title" id="heroTitle">Signature Platter</h2>
+        <p class="showcase-desc" id="heroDesc">Freshly prepared to order at {{ restaurant_name }}.</p>
+        <div class="showcase-footer">
+            <span class="showcase-price" id="heroPrice">₹280</span>
+            <div class="showcase-cta-group">
+                <button type="button" class="btn-hero-add" id="heroQuickAddBtn">+ Quick Add</button>
+                <button type="button" class="btn-hero-menu" onclick="enterFullMenu()">Explore Menu →</button>
+            </div>
+        </div>
+        <div class="orbit-dots" id="orbitDots"></div>
+    </div>
+</section>
+
+<!-- MAIN ORDERING MENU -->
 <div class="app-shell" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
     <header class="top-bar">
         <div>
@@ -14,12 +363,19 @@
         <div class="header-actions">
             <button class="btn-pill" onclick="document.getElementById('wifiModal').showModal()">📶 Wi-Fi</button>
             <button class="btn-pill alert-btn" onclick="document.getElementById('waiterModal').showModal()">🔔 Service</button>
+            <button class="btn-pill" style="background:#f59e0b; color:#111; font-weight:800;" onclick="openGameLounge()">🎮 Games</button>
+            <button class="btn-pill" onclick="reopenShowcase()">✨ 3D</button>
         </div>
     </header>
 
-{% if active_orders %}
+    {% if active_orders %}
     <section class="live-tracker" id="liveTracker">
-        <strong>🍳 Live Order Tracker — Table {{ table.number }}</strong>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong>🍳 Live Order Tracker — Table {{ table.number }}</strong>
+            <button type="button" onclick="openGameLounge()" style="background:#1e293b; color:#fde68a; border:none; padding:5px 11px; border-radius:999px; font-size:0.78rem; font-weight:700; cursor:pointer;">
+                🎮 Play While You Wait
+            </button>
+        </div>
         {% for order in active_orders %}
         <div class="tracker-row" id="cust-order-{{ order.id }}" style="padding:8px 0; border-bottom:1px dashed #cbd5e1;">
             <div>
@@ -47,8 +403,9 @@
         <button class="tab active" onclick="filterMenu('ALL', this)">All</button>
         <button class="tab" onclick="filterMenu('STARTERS', this)">Starters</button>
         <button class="tab" onclick="filterMenu('MAINS', this)">Mains</button>
-        <button class="tab" onclick="filterMenu('BREADS', this)">Breads</button>
-        <button class="tab" onclick="filterMenu('BEVERAGES', this)">Drinks</button>
+        <button class="tab" onclick="filterMenu('BREADS', this)">Breads & Rice</button>
+        <button class="tab" onclick="filterMenu('BEVERAGES', this)">Beverages</button>
+        <button class="tab" onclick="filterMenu('DESSERTS', this)">Desserts</button>
     </nav>
 
     <main class="menu-list">
@@ -89,6 +446,67 @@
     </div>
 </div>
 
+<!-- TABLE PLAY LOUNGE MODAL (All 3 Game Modes) -->
+<dialog id="gameModal" class="game-modal">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin:0;">🎮 Table {{ table.number }} Play Lounge</h3>
+        <button type="button" onclick="document.getElementById('gameModal').close()" style="background:#334155; color:#fff; border:none; border-radius:8px; padding:5px 10px; cursor:pointer;">✕</button>
+    </div>
+
+    <div class="game-tabs">
+        <button type="button" class="g-tab active" onclick="switchGameTab('ttt', this)">⭕❌ Grid</button>
+        <button type="button" class="g-tab" onclick="switchGameTab('wheel', this)">🎡 Spin Perk</button>
+        <button type="button" class="g-tab" onclick="switchGameTab('multi', this)">⚡ Live Table</button>
+        <button type="button" class="g-tab" onclick="switchGameTab('talk', this)">🎲 Prompts</button>
+    </div>
+
+    <!-- TAB 1: TIC-TAC-TOE (VS CHEF BOT OR 2-PLAYER) -->
+    <div id="game-ttt" class="game-pane">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem;">
+            <span id="tttStatus">Your turn (❌)</span>
+            <select id="tttMode" onchange="resetTTT()" style="background:#1e293b; color:#fff; border:1px solid #475569; border-radius:6px; padding:4px 8px;">
+                <option value="bot">vs Chef Bot 🤖</option>
+                <option value="2p">2 Players (Pass Phone)</option>
+            </select>
+        </div>
+        <div class="ttt-board" id="tttBoard"></div>
+        <button type="button" class="btn-secondary" style="width:100%;" onclick="resetTTT()">↻ New Round</button>
+    </div>
+
+    <!-- TAB 2: SPIN THE WHEEL FOR A TABLE PERK -->
+    <div id="game-wheel" class="game-pane" style="display:none; text-align:center;">
+        <p style="font-size:0.85rem; color:#cbd5e1; margin:0 0 6px;">Spin once per table visit to win an instant treat!</p>
+        <div class="wheel-wrap">
+            <div class="wheel-pointer">🔻</div>
+            <div class="wheel-disc" id="wheelDisc">TAP<br>SPIN</div>
+        </div>
+        <button type="button" id="spinBtn" class="btn-primary" style="width:100%;" onclick="spinPerkWheel()">🎡 Spin for Table Perk</button>
+        <div id="perkResultBox" class="perk-ticket" style="display:none;"></div>
+    </div>
+
+    <!-- TAB 3: LIVE MULTIPLAYER TABLE BUZZER & TRIVIA (WEBSOCKET) -->
+    <div id="game-multi" class="game-pane" style="display:none; text-align:center;">
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+            <input type="text" id="playerNameInput" placeholder="Enter your name" style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff;">
+            <button type="button" onclick="nextLiveTrivia()" style="background:#3b82f6; color:#fff; border:none; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer;">Next Q →</button>
+        </div>
+        <div id="liveTriviaCard" style="background:#1e293b; padding:12px; border-radius:10px; font-size:0.9rem; margin-bottom:8px;">
+            <strong>Q1:</strong> Which spice gives biryani its signature golden color & aroma?
+        </div>
+        <button type="button" class="buzzer-btn" onclick="pressTableBuzzer()">🔔 BUZZ!</button>
+        <div id="buzzerStatus" style="font-weight:800; color:#fde68a; min-height:24px; font-size:0.92rem;"></div>
+        <div id="liveScoreboard" style="font-size:0.8rem; color:#94a3b8; margin-top:6px;">All phones at Table {{ table.number }} sync automatically!</div>
+    </div>
+
+    <!-- TAB 4: TABLE ICEBREAKER PROMPTS -->
+    <div id="game-talk" class="game-pane" style="display:none;">
+        <div class="icebreaker-card" id="icebreakerText">
+            What is the one street food dish you could eat every single day?
+        </div>
+        <button type="button" class="btn-primary" style="width:100%; margin-top:12px;" onclick="nextIcebreaker()">🎲 Next Table Prompt</button>
+    </div>
+</dialog>
+
 <dialog id="wifiModal" class="modal">
     <h3>Free Guest Wi-Fi</h3>
     <p>Network: <strong>{{ table.wifi_ssid }}</strong></p>
@@ -108,10 +526,326 @@
 </dialog>
 {% endblock %}
 
-
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}?v=2"></script>
+<script src="{% static 'js/cart.js' %}?v=3"></script>
 <script>
+(function initPlatterShowcase() {
+    const categoryImages = {
+        STARTERS: "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80",
+        MAINS: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80",
+        BREADS: "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=400&q=80",
+        BEVERAGES: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80",
+        DRINKS: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80",
+        DESSERTS: "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80"
+    };
+
+    function getMatchingDishImage(name, category, customUrl) {
+        if (customUrl && customUrl.trim() !== "") return customUrl.trim();
+        const n = (name || "").toLowerCase();
+        if (n.includes("biryani") || n.includes("pulao") || n.includes("rice"))
+            return "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("lassi") || n.includes("mango") || n.includes("shake") || n.includes("juice") || n.includes("coffee") || n.includes("tea") || n.includes("chai"))
+            return "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("pizza"))
+            return "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("burger"))
+            return "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("naan") || n.includes("roti") || n.includes("paratha") || n.includes("kulcha"))
+            return "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("tikka") || n.includes("kebab") || n.includes("tandoor") || n.includes("paneer"))
+            return "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("sweet") || n.includes("mitha") || n.includes("mittha") || n.includes("jamun") || n.includes("jalebi") || n.includes("cake") || n.includes("ice") || n.includes("dessert"))
+            return "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80";
+        return categoryImages[category] || categoryImages.MAINS;
+    }
+
+    const themes = [
+        { bg: "radial-gradient(circle at 65% 40%, #d97706 0%, #78350f 55%, #1c1917 100%)", word: "FLAVOUR" },
+        { bg: "radial-gradient(circle at 65% 40%, #dc2626 0%, #7f1d1d 55%, #18181b 100%)", word: "SPICE" },
+        { bg: "radial-gradient(circle at 65% 40%, #059669 0%, #064e3b 55%, #0f172a 100%)", word: "FRESH" },
+        { bg: "radial-gradient(circle at 65% 40%, #b45309 0%, #451a03 55%, #1c1917 100%)", word: "ROYAL" },
+        { bg: "radial-gradient(circle at 65% 40%, #9333ea 0%, #3b0764 55%, #09090b 100%)", word: "CRAFT" }
+    ];
+
+    let featuredDishes = [
+        {% for item in featured_items %}
+        {
+            id: {{ item.id }},
+            name: "{{ item.name|escapejs }}",
+            category: "{{ item.category|escapejs }}",
+            price: {{ item.price }},
+            desc: "{{ item.description|default:'Prepared fresh on order with signature house spices.'|escapejs }}",
+            img: getMatchingDishImage("{{ item.name|escapejs }}", "{{ item.category|escapejs }}", "{{ item.image_url|default:''|escapejs }}")
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    if (featuredDishes.length === 0) {
+        featuredDishes = [
+            { id: 0, name: "Chef's Signature Platter", category: "SPECIAL", price: 320, desc: "House specialty freshly prepared to order.", img: categoryImages.STARTERS },
+            { id: 0, name: "Royal Dum Biryani", category: "MAINS", price: 290, desc: "Fragrant saffron basmati slow-cooked with spices.", img: categoryImages.MAINS },
+            { id: 0, name: "Sweet Mithai Delight", category: "DESSERTS", price: 180, desc: "Traditional handcrafted dessert served warm.", img: categoryImages.DESSERTS }
+        ];
+    }
+
+    const showcaseEl = document.getElementById("heroShowcase");
+    const orbitEl = document.getElementById("platterOrbit");
+    const dotsEl = document.getElementById("orbitDots");
+    let activeIdx = 0;
+
+    featuredDishes.forEach((dish, idx) => {
+        const node = document.createElement("div");
+        node.className = "orbit-dish";
+        node.innerHTML = `<img src="${dish.img}" alt="${dish.name}" onerror="this.src='${categoryImages.MAINS}'">`;
+        node.onclick = () => { activeIdx = idx; renderOrbit(); };
+        orbitEl.appendChild(node);
+
+        const dot = document.createElement("span");
+        dot.className = "orbit-dot";
+        dot.onclick = () => { activeIdx = idx; renderOrbit(); };
+        dotsEl.appendChild(dot);
+    });
+
+    function renderOrbit() {
+        const count = featuredDishes.length;
+        const nodes = orbitEl.querySelectorAll(".orbit-dish");
+        const dots = dotsEl.querySelectorAll(".orbit-dot");
+
+        nodes.forEach((node, idx) => {
+            const rel = (idx - activeIdx + count) % count;
+            const angle = (rel / count) * Math.PI * 2;
+            const x = Math.sin(angle) * 105;
+            const z = Math.cos(angle);
+            const y = -z * 18 + 10;
+            const scale = z > 0.7 ? 1.38 : (0.68 + (z + 1) * 0.16);
+            node.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+            node.style.zIndex = Math.round((z + 2) * 10);
+            node.style.opacity = z < -0.5 ? "0.65" : "1";
+        });
+
+        dots.forEach((d, i) => d.classList.toggle("active", i === activeIdx));
+
+        const current = featuredDishes[activeIdx];
+        const theme = themes[activeIdx % themes.length];
+        showcaseEl.style.background = theme.bg;
+        document.getElementById("heroBgWord").textContent = current.category || theme.word;
+        document.getElementById("heroCategory").textContent = `${current.category} • CHEF'S PICK`;
+        document.getElementById("heroTitle").textContent = current.name;
+        document.getElementById("heroDesc").textContent = current.desc;
+        document.getElementById("heroPrice").textContent = `₹${Number(current.price).toFixed(2)}`;
+
+        const quickBtn = document.getElementById("heroQuickAddBtn");
+        quickBtn.style.display = current.id ? "" : "none";
+        quickBtn.onclick = () => {
+            if (current.id && typeof addToCart === "function") {
+                addToCart(current.id, current.name, current.price);
+            }
+            enterFullMenu();
+        };
+    }
+
+    renderOrbit();
+
+    let autoSpin = setInterval(() => {
+        activeIdx = (activeIdx + 1) % featuredDishes.length;
+        renderOrbit();
+    }, 2600);
+
+    let touchStartX = 0;
+    showcaseEl.addEventListener("touchstart", (e) => {
+        touchStartX = e.touches[0].clientX;
+        clearInterval(autoSpin);
+    }, { passive: true });
+    showcaseEl.addEventListener("touchend", (e) => {
+        const diff = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(diff) > 35) {
+            const count = featuredDishes.length;
+            activeIdx = diff < 0 ? (activeIdx + 1) % count : (activeIdx - 1 + count) % count;
+            renderOrbit();
+        }
+    }, { passive: true });
+
+    window.enterFullMenu = function () {
+        clearInterval(autoSpin);
+        showcaseEl.classList.add("dismissed");
+    };
+
+    window.reopenShowcase = function () {
+        showcaseEl.classList.remove("dismissed");
+    };
+})();
+
+// --- TABLE PLAY LOUNGE LOGIC ---
+const TABLE_NUM = "{{ table.number }}";
+function openGameLounge() {
+    resetTTT();
+    loadSavedPerk();
+    document.getElementById("gameModal").showModal();
+}
+
+function switchGameTab(tabId, btn) {
+    document.querySelectorAll(".game-pane").forEach(p => p.style.display = "none");
+    document.querySelectorAll(".g-tab").forEach(b => b.classList.remove("active"));
+    document.getElementById(`game-${tabId}`).style.display = "block";
+    btn.classList.add("active");
+}
+
+// 1. Tic-Tac-Toe
+let tttCells = Array(9).fill("");
+let tttTurn = "X";
+let tttOver = false;
+const winLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+function checkTTTWinner(b) {
+    for (const [a, c, d] of winLines) {
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+    }
+    return b.includes("") ? null : "DRAW";
+}
+
+function renderTTT() {
+    const board = document.getElementById("tttBoard");
+    board.innerHTML = "";
+    tttCells.forEach((val, i) => {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "ttt-cell";
+        cell.textContent = val === "X" ? "❌" : (val === "O" ? "⭕" : "");
+        cell.onclick = () => playTTTMove(i);
+        board.appendChild(cell);
+    });
+}
+
+function playTTTMove(idx) {
+    if (tttOver || tttCells[idx]) return;
+    tttCells[idx] = tttTurn;
+    renderTTT();
+    let res = checkTTTWinner(tttCells);
+    if (res) {
+        tttOver = true;
+        document.getElementById("tttStatus").textContent =
+            res === "DRAW" ? "🤝 It's a Tie!" : (res === "X" ? "🎉 ❌ Wins!" : "🎉 ⭕ Wins!");
+        return;
+    }
+    const mode = document.getElementById("tttMode").value;
+    if (mode === "bot" && tttTurn === "X") {
+        tttTurn = "O";
+        document.getElementById("tttStatus").textContent = "Chef Bot thinking...";
+        setTimeout(() => {
+            const empty = tttCells.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+            if (empty.length) {
+                const pick = empty[Math.floor(Math.random() * empty.length)];
+                tttCells[pick] = "O";
+                renderTTT();
+                const botRes = checkTTTWinner(tttCells);
+                if (botRes) {
+                    tttOver = true;
+                    document.getElementById("tttStatus").textContent =
+                        botRes === "DRAW" ? "🤝 It's a Tie!" : "🤖 Chef Bot Wins!";
+                    return;
+                }
+            }
+            tttTurn = "X";
+            document.getElementById("tttStatus").textContent = "Your turn (❌)";
+        }, 320);
+    } else {
+        tttTurn = tttTurn === "X" ? "O" : "X";
+        document.getElementById("tttStatus").textContent = `Player ${tttTurn === "X" ? "❌" : "⭕"}'s turn`;
+    }
+}
+
+function resetTTT() {
+    tttCells = Array(9).fill("");
+    tttTurn = "X";
+    tttOver = false;
+    document.getElementById("tttStatus").textContent = "Your turn (❌)";
+    renderTTT();
+}
+
+// 2. Spin-the-Wheel Table Perk
+const tablePerks = [
+    "🌶️ Free Roasted Masala Papad",
+    "🥤 Free Mint Chaas / Lemon Soda",
+    "🍨 10% Off Any Dessert",
+    "🎉 ₹30 Off Your Table Bill",
+    "🧄 Free Garlic Naan Basket",
+    "⭐ Chef's Complimentary Starter Bite"
+];
+
+function loadSavedPerk() {
+    const saved = localStorage.getItem(`table_perk_${TABLE_NUM}`);
+    if (saved) {
+        const box = document.getElementById("perkResultBox");
+        box.style.display = "block";
+        box.innerHTML = `<strong>🏆 Table ${TABLE_NUM} Unlocked Perk!</strong><br><span style="font-size:1.05rem;">${saved}</span><br><small style="color:#a7f3d0;">Show this screen to your server</small>`;
+        document.getElementById("spinBtn").disabled = true;
+        document.getElementById("spinBtn").textContent = "✓ Table Perk Claimed";
+    }
+}
+
+function spinPerkWheel() {
+    if (localStorage.getItem(`table_perk_${TABLE_NUM}`)) return;
+    const btn = document.getElementById("spinBtn");
+    btn.disabled = true;
+    const prize = tablePerks[Math.floor(Math.random() * tablePerks.length)];
+    const deg = 1440 + Math.floor(Math.random() * 360);
+    document.getElementById("wheelDisc").style.transform = `rotate(${deg}deg)`;
+    setTimeout(() => {
+        localStorage.setItem(`table_perk_${TABLE_NUM}`, prize);
+        loadSavedPerk();
+    }, 3300);
+}
+
+// 3. Live Multiplayer Table Buzzer & Trivia
+const triviaBank = [
+    "Q1: Which spice gives biryani its signature golden color & aroma? (Ans: Saffron / Kesar)",
+    "Q2: What traditional clay oven is used to bake naan & tandoori chicken? (Ans: Tandoor)",
+    "Q3: Which fruit is blended with yogurt to make India's most famous summer lassi? (Ans: Mango)",
+    "Q4: Which whole spice looks like a tiny green pod and flavors masala chai? (Ans: Cardamom / Elaichi)",
+    "Q5: What slow-cooked black lentil dish is simmered overnight with butter & cream? (Ans: Dal Makhani)"
+];
+let triviaIdx = 0;
+
+function pressTableBuzzer() {
+    const player = (document.getElementById("playerNameInput").value || "Guest").trim();
+    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
+        custSocket.send(JSON.stringify({
+            event: "GAME_BUZZ",
+            table: TABLE_NUM,
+            player: player
+        }));
+    }
+    document.getElementById("buzzerStatus").textContent = `🚨 ${player} buzzed first!`;
+}
+
+function nextLiveTrivia() {
+    triviaIdx = (triviaIdx + 1) % triviaBank.length;
+    const qText = triviaBank[triviaIdx];
+    document.getElementById("liveTriviaCard").textContent = qText;
+    document.getElementById("buzzerStatus").textContent = "";
+    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
+        custSocket.send(JSON.stringify({
+            event: "GAME_QUESTION",
+            table: TABLE_NUM,
+            question: qText
+        }));
+    }
+}
+
+// 4. Table Icebreaker Prompts
+const icebreakers = [
+    "What is the one street food dish you could eat every single day?",
+    "Whoever at this table has the lowest phone battery picks the dessert!",
+    "What is the spiciest dish anyone at this table has ever survived?",
+    "If you could teleport anywhere in the world for dinner tomorrow, where would we go?",
+    "Rate everyone's current hunger level from 1 to 10—who is the hangriest?"
+];
+let iceIdx = 0;
+function nextIcebreaker() {
+    iceIdx = (iceIdx + 1) % icebreakers.length;
+    document.getElementById("icebreakerText").textContent = icebreakers[iceIdx];
+}
+
 // Live countdown on customer phone
 setInterval(() => {
     document.querySelectorAll(".cust-countdown[data-start]").forEach(el => {
@@ -124,13 +858,18 @@ setInterval(() => {
     });
 }, 1000);
 
-// Listen for live KDS updates over WebSocket
+// Listen for live KDS updates & Table Multiplayer Game events over WebSocket
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
 const custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
 custSocket.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.event === "ORDER_STATUS" && String(data.table) === "{{ table.number }}") {
+    if (data.event === "ORDER_STATUS" && String(data.table) === TABLE_NUM) {
         window.location.reload();
+    } else if (data.event === "GAME_BUZZ" && String(data.table) === TABLE_NUM) {
+        document.getElementById("buzzerStatus").textContent = `🚨 ${data.player} buzzed first!`;
+    } else if (data.event === "GAME_QUESTION" && String(data.table) === TABLE_NUM) {
+        document.getElementById("liveTriviaCard").textContent = data.question;
+        document.getElementById("buzzerStatus").textContent = "";
     }
 };
 </script>

@@ -11,5 +11,17 @@ class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
     async def disconnect(self, close_code):
         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
 
+    async def receive(self, text_data):
+        try:
+            data = json.loads(text_data)
+        except json.JSONDecodeError:
+            return
+
+        if str(data.get("event", "")).startswith("GAME_"):
+            await self.channel_layer.group_send(
+                self.room_group_name,
+                {"type": "broadcast_event", "payload": data},
+            )
+
     async def broadcast_event(self, event):
         await self.send(text_data=json.dumps(event["payload"]))

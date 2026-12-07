@@ -2,7 +2,114 @@
 {% load static %}
 
 {% block title %}Staff Floor Map & Alerts{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<style>
+    .wait-banner {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 12px 18px;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+    .wait-pills { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.9rem; }
+    .wait-pill { background: #0f172a; border: 1px solid #475569; padding: 6px 12px; border-radius: 8px; }
+    .side-stack { display: flex; flex-direction: column; gap: 20px; }
+    .waitlist-card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: 16px;
+    }
+    .waitlist-card h3 { margin: 0 0 12px; font-size: 1.05rem; color: #f8fafc; }
+    .wl-form-grid { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 8px; }
+    .wl-input, .wl-select {
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #f8fafc;
+        box-sizing: border-box;
+        font-size: 0.88rem;
+    }
+    .btn-wl-add {
+        width: 100%;
+        background: #10b981;
+        color: #052e16;
+        font-weight: 800;
+        border: none;
+        padding: 9px;
+        border-radius: 8px;
+        cursor: pointer;
+        margin-top: 6px;
+    }
+    .wl-item {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-left: 4px solid #38bdf8;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-top: 10px;
+    }
+    .seat-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        align-items: center;
+    }
+    .btn-seat {
+        background: #3b82f6;
+        color: #fff;
+        border: none;
+        padding: 7px 12px;
+        border-radius: 7px;
+        font-weight: 700;
+        font-size: 0.82rem;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .btn-wl-cancel {
+        background: #334155;
+        color: #cbd5e1;
+        border: none;
+        padding: 7px 9px;
+        border-radius: 7px;
+        font-size: 0.8rem;
+        cursor: pointer;
+    }
+    .table-alert-reason {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #fecaca;
+        background: rgba(239, 68, 68, 0.2);
+        border: 1px solid rgba(248, 113, 113, 0.45);
+        border-radius: 6px;
+        padding: 3px 8px;
+        margin: 2px auto;
+        display: inline-block;
+    }
+    .table-alert-reason:empty {
+        display: none;
+    }
+    #matchToast {
+        display: none;
+        background: #065f46;
+        color: #ecfdf5;
+        border: 1px solid #10b981;
+        padding: 10px 14px;
+        border-radius: 10px;
+        margin-bottom: 14px;
+        font-weight: 700;
+        font-size: 0.9rem;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="dash-container">
@@ -15,38 +122,144 @@
         </div>
     </header>
 
+    <!-- LIVE CAPACITY & WAIT TIME BAR -->
+    <div class="wait-banner">
+        <div class="wait-pills">
+            <span class="wait-pill">🟢 Free Tables: <strong>{{ available_tables|length }} / {{ tables|length }}</strong></span>
+            <span class="wait-pill">⏳ Waiting Families: <strong style="color:#fbbf24;">{{ waitlist|length }}</strong></span>
+            <span class="wait-pill">
+                ⏱ Est. Wait:
+                <strong style="color:{% if est_wait_mins == 0 %}#10b981{% else %}#f97316{% endif %};">
+                    {% if est_wait_mins == 0 %}No Wait (Seat Immediately){% else %}~{{ est_wait_mins }} mins{% endif %}
+                </strong>
+            </span>
+        </div>
+        <small style="color:#94a3b8;">Strict First-Come, First-Served queue • Updates live from Entrance Waitlist QR</small>
+    </div>
+
+    <div id="matchToast"></div>
+
     <div class="floor-layout">
         <section class="tables-grid">
             {% for t in tables %}
             <div class="table-tile status-{{ t.status|lower }}" id="table-tile-{{ t.number }}">
                 <h2>T{{ t.number }}</h2>
                 <span class="table-status">{{ t.get_status_display }}</span>
+                <span class="table-alert-reason" id="table-reason-{{ t.number }}">{% for alert in alerts %}{% if alert.table_id == t.id %}🔔 {{ alert.get_alert_type_display }}{% endif %}{% endfor %}</span>
                 <small>{{ t.capacity }} Seats</small>
                 <a href="{% url 'customer_menu' t.slug %}" target="_blank" class="qr-link">Open QR View ↗</a>
             </div>
             {% endfor %}
         </section>
 
-        <aside class="alerts-panel">
-            <h3>🔔 Active Waiter Alerts</h3>
-            <div id="alertsFeed">
-                {% for alert in alerts %}
-                <div class="alert-item" id="alert-{{ alert.id }}">
-                    <div>
-                        <strong>Table {{ alert.table.number }}</strong>
-                        <p>{{ alert.get_alert_type_display }}</p>
+        <div class="side-stack">
+            <!-- FIRST-COME, FIRST-SERVED WAITING LIST QUEUE -->
+            <section class="waitlist-card">
+                <h3>👨‍👩‍👧‍👦 Waiting List — First-Come, First-Served ({{ waitlist|length }})</h3>
+
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_waitlist">
+                    <div class="wl-form-grid">
+                        <input type="text" name="guest_name" class="wl-input" placeholder="Family / Guest Name" required>
+                        <input type="number" name="party_size" class="wl-input" value="4" min="1" max="20" title="Total Members">
                     </div>
-                    <button class="btn-resolve" onclick="resolveAlert({{ alert.id }})">Done</button>
+                    <div class="wl-form-grid" style="grid-template-columns: 1fr 1fr;">
+                        <input type="text" name="phone" class="wl-input" placeholder="Phone (optional)">
+                        <input type="text" name="notes" class="wl-input" placeholder="Notes (optional)">
+                    </div>
+                    <button type="submit" class="btn-wl-add">+ Add Walk-In Family to Queue</button>
+                </form>
+
+                <div style="margin-top: 12px;">
+                    {% for entry in waitlist %}
+                    <div class="wl-item">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <strong>#{{ forloop.counter }} {{ entry.guest_name }}</strong>
+                                <span style="color:#93c5fd; font-weight:700;">({{ entry.party_size }} pax)</span>
+                            </div>
+                            <small style="color:#94a3b8;">{{ entry.created_at|timesince }} ago</small>
+                        </div>
+
+                        {% if entry.notes or entry.phone %}
+                        <div style="font-size:0.78rem; color:#cbd5e1; margin-top:3px;">
+                            {% if entry.notes %}📝 {{ entry.notes }}{% endif %}
+                            {% if entry.phone %} • 📞 {{ entry.phone }}{% endif %}
+                        </div>
+                        {% endif %}
+
+                        <div class="seat-row">
+                            <form method="POST" style="display:flex; gap:6px; flex:1; margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="seat_waitlist">
+                                <input type="hidden" name="entry_id" value="{{ entry.id }}">
+                                <select name="table_id" class="wl-select" required>
+                                    <option value="">Select Free Table...</option>
+                                    {% for t in available_tables %}
+                                        <option value="{{ t.id }}" {% if t.capacity == entry.party_size %}selected{% endif %}>
+                                            T{{ t.number }} ({{ t.capacity }} seats){% if t.capacity == entry.party_size %} ★ Exact Fit{% elif t.capacity < entry.party_size %} • Add Extra Chair{% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn-seat" {% if not available_tables %}disabled style="opacity:0.5;"{% endif %}>Seat</button>
+                            </form>
+
+                            <form method="POST" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="cancel_waitlist">
+                                <input type="hidden" name="entry_id" value="{{ entry.id }}">
+                                <button type="submit" class="btn-wl-cancel" title="Remove from queue">✕</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <p style="color:#64748b; font-size:0.85rem; margin:12px 0 0; text-align:center;">No families waiting right now.</p>
+                    {% endfor %}
                 </div>
-                {% empty %}
-                <p id="noAlertsMsg">All tables served — no pending alerts.</p>
-                {% endfor %}
-            </div>
-        </aside>
+            </section>
+
+            <!-- EXISTING ACTIVE WAITER ALERTS -->
+            <aside class="alerts-panel" style="width:100%; box-sizing:border-box;">
+                <h3>🔔 Active Waiter Alerts</h3>
+                <div id="alertsFeed">
+                    {% for alert in alerts %}
+                    <div class="alert-item" id="alert-{{ alert.id }}">
+                        <div>
+                            <strong>Table {{ alert.table.number }}</strong>
+                            <p>{{ alert.get_alert_type_display }}</p>
+                        </div>
+                        <button class="btn-resolve" onclick="resolveAlert({{ alert.id }})">Done</button>
+                    </div>
+                    {% empty %}
+                    <p id="noAlertsMsg">All tables served — no pending alerts.</p>
+                    {% endfor %}
+                </div>
+            </aside>
+        </div>
     </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/realtime.js' %}"></script>
+<script>
+(function initWaitlistSync() {
+    const proto = window.location.protocol === "https:" ? "wss" : "ws";
+    const wlSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+    wlSocket.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (data.event === "WAITLIST_UPDATE") {
+            window.location.reload();
+        } else if (data.event === "TABLE_UPDATE" && data.status === "AVAILABLE") {
+            if (data.suggested_guest) {
+                const toast = document.getElementById("matchToast");
+                toast.style.display = "block";
+                toast.textContent = `✅ Table ${data.table} is now Free! Next in line: ${data.suggested_guest}`;
+            }
+            setTimeout(() => window.location.reload(), 1800);
+        }
+    };
+})();
+</script>
 {% endblock %}

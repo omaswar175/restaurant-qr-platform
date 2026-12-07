@@ -4,6 +4,7 @@ from dining import views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("waitlist/", views.customer_waitlist, name="customer_waitlist"),
     path("t/<slug:table_slug>/", views.customer_menu, name="customer_menu"),
     path("t/<slug:table_slug>/checkout/", views.customer_checkout, name="customer_checkout"),
     path("kds/", views.kitchen_display, name="kitchen_display"),

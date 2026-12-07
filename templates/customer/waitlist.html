@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Join Waiting List — {{ restaurant_name }}{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/customer.css' %}">{% endblock %}
+
+{% block content %}
+<div class="app-shell" style="max-width: 460px; margin: 0 auto; padding-top: 24px;">
+    <header class="top-bar">
+        <div>
+            <h1>{{ restaurant_name }}</h1>
+            <span class="badge">Live Digital Waiting List • First-Come, First-Served</span>
+        </div>
+    </header>
+
+    {% if entry and entry.status == "SEATED" and entry.assigned_table %}
+    <section class="bill-card" style="text-align:center; border:2px solid #10b981;">
+        <h2 style="color:#059669; margin-top:0;">🎉 Your Table is Ready!</h2>
+        <p style="font-size:1.1rem;">Welcome <strong>{{ entry.guest_name }}</strong> ({{ entry.party_size }} Members)</p>
+        <div style="background:#ecfdf5; padding:14px; border-radius:12px; font-size:1.3rem; font-weight:800; color:#065f46; margin:12px 0;">
+            Proceed to Table {{ entry.assigned_table.number }}
+        </div>
+        <a href="{% url 'customer_menu' entry.assigned_table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
+            Open Table {{ entry.assigned_table.number }} Menu →
+        </a>
+    </section>
+
+    {% elif entry and entry.status == "WAITING" %}
+    <section class="bill-card" style="text-align:center;">
+        <span style="background:#fef3c7; color:#92400e; padding:4px 12px; border-radius:999px; font-weight:800; font-size:0.82rem;">
+            LIVE QUEUE TICKET #{{ entry.id }}
+        </span>
+        <h2 style="margin:12px 0 4px;">{{ entry.guest_name }}</h2>
+        <p style="color:#64748b; margin:0 0 16px;">Party of <strong>{{ entry.party_size }} Members</strong> (including you)</p>
+
+        <div style="background:#0f172a; color:#f8fafc; border-radius:14px; padding:18px; margin-bottom:14px;">
+            <div style="font-size:0.82rem; color:#94a3b8; text-transform:uppercase; letter-spacing:1px;">Your Queue Position</div>
+            <div style="font-size:2.6rem; font-weight:900; color:#fbbf24; line-height:1.1; margin:6px 0;">
+                #{{ queue_position }}
+            </div>
+            <div style="font-size:0.88rem; color:#cbd5e1;">
+                Est. Wait: <strong>~{{ est_wait_mins }} mins</strong> • Strict First-Come, First-Served
+            </div>
+        </div>
+
+        <p style="font-size:0.85rem; color:#475569;">
+            Keep this page open—it updates automatically the moment your table is assigned!
+        </p>
+    </section>
+
+    {% else %}
+    <section class="bill-card">
+        <h2 style="margin-top:0;">Join the Waiting List</h2>
+        <p style="color:#64748b; font-size:0.9rem;">
+            Currently <strong>{{ total_waiting }}</strong> {% if total_waiting == 1 %}family{% else %}families{% endif %} ahead • Est. wait <strong>~{{ est_wait_mins }} mins</strong>.
+        </p>
+
+        <form method="POST">
+            {% csrf_token %}
+            <label style="display:block; margin-bottom:12px; font-weight:600;">
+                Your Name
+                <input type="text" name="guest_name" placeholder="e.g., Om Aswar" required
+                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
+            </label>
+
+            <label style="display:block; margin-bottom:12px; font-weight:600;">
+                Total Members (including you)
+                <input type="number" name="party_size" value="4" min="1" max="20" required
+                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
+            </label>
+
+            <label style="display:block; margin-bottom:16px; font-weight:600;">
+                Mobile Number (optional)
+                <input type="tel" name="phone" placeholder="e.g., 9876543210"
+                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
+            </label>
+
+            <button type="submit" class="btn-primary full-width">Get My Queue Number →</button>
+        </form>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const proto = window.location.protocol === "https:" ? "wss" : "ws";
+const wlGuestSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+wlGuestSocket.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.event === "WAITLIST_UPDATE" || data.event === "TABLE_UPDATE") {
+        window.location.reload();
+    }
+};
+</script>
+{% endblock %}

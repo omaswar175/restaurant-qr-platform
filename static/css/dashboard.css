@@ -18,6 +18,7 @@ body { margin: 0; background: #0f172a; color: #f8fafc; }
 .table-tile { background: #1e293b; padding: 18px; border-radius: 12px; text-align: center; border: 2px solid #334155; display: flex; flex-direction: column; gap: 6px; }
 .table-tile.status-available { border-color: #22c55e; }
 .table-tile.status-ordering { border-color: #3b82f6; }
+.table-tile.status-preparing { border-color: #06b6d4; background: #083344; }
 .table-tile.status-eating { border-color: #f59e0b; }
 .table-tile.status-bill { border-color: #a855f7; background: #2e1065; }
 .table-tile.status-help { border-color: #ef4444; background: #450a0a; }

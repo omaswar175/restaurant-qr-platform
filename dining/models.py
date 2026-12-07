@@ -4,8 +4,9 @@ from django.utils import timezone
 
 class DiningTable(models.Model):
     STATUS_CHOICES = [
-        ("AVAILABLE", "Available"),
+        ("AVAILABLE", "Free"),
         ("ORDERING", "Ordering"),
+        ("PREPARING", "Preparing Food"),
         ("EATING", "Eating"),
         ("BILL", "Bill Requested"),
         ("HELP", "Needs Assistance"),
@@ -49,6 +50,7 @@ class MenuItem(models.Model):
     allergens = models.CharField(max_length=120, blank=True, help_text="e.g., Dairy, Nuts, Gluten")
     image_url = models.URLField(blank=True)
     is_available = models.BooleanField(default=True)
+    is_featured = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.name} (₹{self.price})"
@@ -114,3 +116,29 @@ class ServiceAlert(models.Model):
 
     def __str__(self):
         return f"Table {self.table.number}: {self.get_alert_type_display()}"
+
+
+class WaitlistEntry(models.Model):
+    STATUS_CHOICES = [
+        ("WAITING", "Waiting"),
+        ("SEATED", "Seated"),
+        ("CANCELLED", "Cancelled"),
+    ]
+
+    guest_name = models.CharField(max_length=100)
+    phone = models.CharField(max_length=20, blank=True)
+    party_size = models.PositiveIntegerField(default=4)
+    is_priority = models.BooleanField(default=False)
+    notes = models.CharField(max_length=150, blank=True)
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="WAITING")
+    assigned_table = models.ForeignKey(
+        DiningTable, on_delete=models.SET_NULL, null=True, blank=True, related_name="waitlist_entries"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        # Strict First-Come, First-Served by arrival timestamp
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.guest_name} ({self.party_size} pax)"

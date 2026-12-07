@@ -5,8 +5,8 @@
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
     .kds-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-    .audio-controls { display: flex; gap: 10px; align-items: center; }
-    .btn-audio { background: #ef4444; color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 0.95rem; }
+    .audio-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn-audio { background: #ef4444; color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 0.95rem; transition: background 0.2s ease; }
     .btn-audio.enabled { background: #16a34a; }
     .btn-test-sound { background: #334155; color: #f8fafc; border: 1px solid #475569; padding: 10px 14px; border-radius: 10px; font-weight: 600; cursor: pointer; }
     .kds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 20px; margin-top: 20px; }
@@ -27,10 +27,10 @@
     <div class="kds-header">
         <h1 style="margin:0;">🔥 Live Kitchen Display System (KDS)</h1>
         <div class="audio-controls">
-            <button type="button" id="audioToggleBtn" class="btn-audio" onclick="enableKitchenAudio()">
-                🔇 Tap to Enable Loud Voice Alerts
+            <button type="button" id="audioToggleBtn" class="btn-audio" onclick="toggleKitchenAudio()">
+                🔇 Voice Alerts OFF (Tap to Turn ON)
             </button>
-            <button type="button" class="btn-test-sound" onclick="announceNewOrder('7', [{qty: 2, name: 'Butter Chicken'}])">
+            <button type="button" class="btn-test-sound" onclick="announceNewOrder('5', [{qty: 2, name: 'Butter Chicken', spice: 'Medium'}, {qty: 3, name: 'Garlic Naan', spice: 'Spicy'}], null, true)">
                 🔊 Test Alert
             </button>
         </div>
@@ -84,33 +84,43 @@
 const selectedEtas = {};
 let audioCtx = null;
 
-function enableKitchenAudio() {
-    if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    if (audioCtx.state === "suspended") {
-        audioCtx.resume();
-    }
-    sessionStorage.setItem("kds_audio_enabled", "true");
+function isKitchenAudioEnabled() {
+    return sessionStorage.getItem("kds_audio_enabled") === "true";
+}
+
+function updateAudioButtonUI() {
     const btn = document.getElementById("audioToggleBtn");
-    if (btn) {
+    if (!btn) return;
+    if (isKitchenAudioEnabled()) {
         btn.classList.add("enabled");
-        btn.textContent = "🔊 Loud Voice Alerts ON";
+        btn.textContent = "🔊 Loud Voice Alerts ON (Tap to Mute)";
+    } else {
+        btn.classList.remove("enabled");
+        btn.textContent = "🔇 Voice Alerts OFF (Tap to Turn ON)";
     }
 }
 
-// Keep button state green across reloads once chef taps once
-if (sessionStorage.getItem("kds_audio_enabled") === "true") {
-    document.addEventListener("DOMContentLoaded", () => {
-        const btn = document.getElementById("audioToggleBtn");
-        if (btn) {
-            btn.classList.add("enabled");
-            btn.textContent = "🔊 Loud Voice Alerts ON";
+function toggleKitchenAudio() {
+    const nextState = !isKitchenAudioEnabled();
+    sessionStorage.setItem("kds_audio_enabled", nextState ? "true" : "false");
+
+    if (nextState) {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         }
-    });
+        if (audioCtx.state === "suspended") {
+            audioCtx.resume();
+        }
+        playLoudKitchenBell();
+    } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+
+    updateAudioButtonUI();
 }
 
-// Loud double-chime kitchen bell using Web Audio API
+document.addEventListener("DOMContentLoaded", updateAudioButtonUI);
+
 function playLoudKitchenBell() {
     try {
         if (!audioCtx) {
@@ -120,7 +130,7 @@ function playLoudKitchenBell() {
             audioCtx.resume();
         }
         const now = audioCtx.currentTime;
-        const notes = [880, 1174.66, 1318.51]; // Loud A5 -> D6 -> E6 chime
+        const notes = [880, 1174.66, 1318.51];
         notes.forEach((freq, idx) => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
@@ -138,20 +148,39 @@ function playLoudKitchenBell() {
     }
 }
 
-// Loud voice announcement + bell chime
-function announceNewOrder(tableNumber, items, onComplete) {
+function formatSpokenOrder(tableNumber, items) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return `Attention kitchen! New order for Table ${tableNumber}.`;
+    }
+    const parts = items.map(i => {
+        const qty = i.qty || 1;
+        const name = i.name || "dish";
+        const spice = i.spice ? `, ${i.spice} spice` : "";
+        return `${qty} ${name}${spice}`;
+    });
+    const spokenList = parts.length > 1
+        ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`
+        : parts[0];
+
+    return `Attention kitchen! New order for Table ${tableNumber}. ${spokenList}.`;
+}
+
+function announceNewOrder(tableNumber, items, onComplete, forcePlay = false) {
+    // If muted and not manually clicking "Test Alert", skip voice and run callback immediately
+    if (!forcePlay && !isKitchenAudioEnabled()) {
+        if (onComplete) onComplete();
+        return;
+    }
+
     playLoudKitchenBell();
 
     if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        const itemSummary = Array.isArray(items) && items.length
-            ? items.map(i => `${i.qty} ${i.name}`).join(", ")
-            : "New items";
-        const message = `Attention kitchen! New order for Table ${tableNumber}. ${itemSummary}.`;
+        const message = formatSpokenOrder(tableNumber, items);
 
         const utterance = new SpeechSynthesisUtterance(message);
-        utterance.volume = 1.0;  // Maximum loudness
-        utterance.rate = 0.95;   // Clear kitchen pacing
+        utterance.volume = 1.0;
+        utterance.rate = 0.92;
         utterance.pitch = 1.05;
 
         let finished = false;
@@ -165,13 +194,13 @@ function announceNewOrder(tableNumber, items, onComplete) {
         utterance.onend = finishOnce;
         utterance.onerror = finishOnce;
 
-        // Play voice right after the bell chime (500ms)
         setTimeout(() => {
             window.speechSynthesis.speak(utterance);
-        }, 500);
+        }, 550);
 
-        // Fallback reload timer in case browser speech takes too long
-        setTimeout(finishOnce, 5000);
+        // Dynamic fallback timeout (~110ms per character + 3s buffer) so long orders never cut off mid-sentence
+        const maxDurationMs = Math.max(7000, message.length * 110 + 3000);
+        setTimeout(finishOnce, maxDurationMs);
     } else if (onComplete) {
         setTimeout(onComplete, 1200);
     }
@@ -202,7 +231,6 @@ async function markReady(orderId) {
     document.getElementById(`ticket-${orderId}`)?.remove();
 }
 
-// Live countdown updater every second
 setInterval(() => {
     document.querySelectorAll(".timer-badge[data-start]").forEach(el => {
         const start = new Date(el.dataset.start).getTime();
@@ -214,7 +242,6 @@ setInterval(() => {
     });
 }, 1000);
 
-// Listen for new orders via WebSocket -> ring bell + speak aloud -> reload ticket
 const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
 const kdsSocket = new WebSocket(`${wsProto}://${window.location.host}/ws/live/`);
 kdsSocket.onmessage = (e) => {

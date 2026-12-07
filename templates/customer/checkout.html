@@ -2,10 +2,66 @@
 {% load static %}
 
 {% block title %}Checkout — Table {{ table.number }}{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/customer.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/customer.css' %}">
+<style>
+    .tip-btn {
+        background: #334155;
+        color: #f8fafc;
+        border: 2px solid transparent;
+        padding: 8px 16px;
+        border-radius: 999px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .tip-btn.active {
+        background: #d97706;
+        color: #ffffff;
+        border-color: #fbbf24;
+        box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+    }
+    .split-breakdown {
+        font-size: 0.85rem;
+        color: #64748b;
+        margin: -6px 0 14px;
+        display: flex;
+        justify-content: space-between;
+    }
+    .upi-box {
+        background: #f8fafc;
+        border: 1px dashed #94a3b8;
+        border-radius: 12px;
+        padding: 16px;
+        text-align: center;
+        margin: 14px 0 18px;
+    }
+    .upi-box img {
+        width: 170px;
+        height: 170px;
+        background: #fff;
+        padding: 8px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+    }
+    .upi-amount-tag {
+        display: inline-block;
+        background: #fef3c7;
+        color: #92400e;
+        font-weight: 800;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.9rem;
+        margin-top: 8px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="app-shell">
+    <!-- Hidden CSRF token so mobile POST requests always succeed -->
+    <div style="display:none;">{% csrf_token %}</div>
+
     <header class="top-bar">
         <a href="{% url 'customer_menu' table.slug %}" class="btn-pill">← Menu</a>
         <h2>Table {{ table.number }} Bill</h2>
@@ -30,10 +86,10 @@
         </div>
     </section>
 
-    <section class="bill-card">
+    <section class="bill-card" id="paymentSection">
         <h3>Split Bill & Tip</h3>
         <label>Split Equally Between:
-            <select id="splitCount" onchange="recalculateBill()">
+            <select id="splitCount" onchange="updateCheckoutUI()">
                 <option value="1">1 Person (Full Bill)</option>
                 <option value="2">2 People</option>
                 <option value="3">3 People</option>
@@ -41,31 +97,176 @@
             </select>
         </label>
 
-        <div class="tip-row">
-            <button type="button" class="btn-pill" onclick="setTip(0)">No Tip</button>
-            <button type="button" class="btn-pill" onclick="setTip(20)">₹20</button>
-            <button type="button" class="btn-pill" onclick="setTip(50)">₹50</button>
-            <button type="button" class="btn-pill" onclick="setTip(100)">₹100</button>
+        <div class="tip-row" id="tipButtons">
+            <button type="button" class="tip-btn active" data-tip="0" onclick="selectTip(0, this)">✓ No Tip</button>
+            <button type="button" class="tip-btn" data-tip="20" onclick="selectTip(20, this)">₹20</button>
+            <button type="button" class="tip-btn" data-tip="50" onclick="selectTip(50, this)">₹50</button>
+            <button type="button" class="tip-btn" data-tip="100" onclick="selectTip(100, this)">₹100</button>
         </div>
 
         <div class="bill-row highlight">
             <span>Per Person Share</span>
             <strong id="perPersonAmount">₹{{ subtotal }}</strong>
         </div>
+        <div class="split-breakdown">
+            <span id="mathSummary">Bill ₹{{ subtotal }} + Tip ₹0.00</span>
+            <span id="grandTotalSummary">Total: ₹{{ subtotal }}</span>
+        </div>
 
         <label>Payment Mode:
-            <select id="payMethod">
+            <select id="payMethod" onchange="updateCheckoutUI()">
                 <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
                 <option value="CARD">Credit / Debit Card</option>
                 <option value="CASH">Pay Cash at Counter</option>
             </select>
         </label>
 
-        <button class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">Confirm & Pay Now</button>
+        <!-- DYNAMIC UPI QR CODE BOX -->
+        <div id="upiQrBox" class="upi-box">
+            <div style="font-weight:700; color:#0f172a; margin-bottom:8px;">Scan with GPay / PhonePe / Paytm</div>
+            <img id="upiQrImg" src="" alt="UPI Payment QR">
+            <div><span class="upi-amount-tag" id="upiPayLabel">Pay ₹{{ subtotal }}</span></div>
+            <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">{{ restaurant_name }} • Table {{ table.number }}</div>
+        </div>
+
+        {% if can_pay %}
+            <button type="button" id="confirmPayBtn" class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">
+                Confirm & Pay Now
+            </button>
+        {% elif has_unserved %}
+            <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
+                ⏳ Your food is still in the kitchen. <strong>Confirm & Pay Now</strong> will unlock automatically once served.
+            </div>
+            <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
+                🔒 Confirm & Pay Now (Available After Serving)
+            </button>
+        {% else %}
+            <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
+                No Pending Bill
+            </button>
+        {% endif %}
     </section>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}"></script>
+<script src="{% static 'js/cart.js' %}?v=4"></script>
+<script>
+    const RESTAURANT_UPI_ID = "restaurant@upi";
+    const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
+    let currentTip = 0;
+
+    function getSafeCSRFToken() {
+        const input = document.querySelector("[name=csrfmiddlewaretoken]");
+        if (input && input.value) return input.value;
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    function selectTip(amount, btn) {
+        currentTip = amount;
+        document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
+            const val = parseInt(b.dataset.tip, 10);
+            b.classList.remove("active");
+            b.textContent = val === 0 ? "No Tip" : `₹${val}`;
+        });
+        btn.classList.add("active");
+        btn.textContent = amount === 0 ? "✓ No Tip" : `✓ ₹${amount}`;
+        updateCheckoutUI();
+    }
+
+    function updateCheckoutUI() {
+        const subEl = document.getElementById("baseSubtotal");
+        const subtotal = parseFloat(subEl?.dataset.amount || "0") || 0;
+        const split = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
+        const grandTotal = subtotal + currentTip;
+        const perPerson = (grandTotal / split).toFixed(2);
+
+        document.getElementById("perPersonAmount").textContent = `₹${perPerson}`;
+        document.getElementById("mathSummary").textContent =
+            split > 1
+                ? `(₹${subtotal.toFixed(2)} + ₹${currentTip.toFixed(2)} tip) ÷ ${split}`
+                : `Bill ₹${subtotal.toFixed(2)} + Tip ₹${currentTip.toFixed(2)}`;
+        document.getElementById("grandTotalSummary").textContent = `Total: ₹${grandTotal.toFixed(2)}`;
+
+        const method = document.getElementById("payMethod")?.value || "UPI";
+        const upiBox = document.getElementById("upiQrBox");
+        if (method === "UPI" && grandTotal > 0) {
+            upiBox.style.display = "block";
+            const upiUri = `upi://pay?pa=${encodeURIComponent(RESTAURANT_UPI_ID)}&pn=${encodeURIComponent(RESTAURANT_NAME)}&am=${perPerson}&cu=INR&tn=${encodeURIComponent("Table {{ table.number }} Bill")}`;
+            document.getElementById("upiQrImg").src =
+                `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}`;
+            document.getElementById("upiPayLabel").textContent =
+                split > 1 ? `Pay Your Share: ₹${perPerson}` : `Pay Total: ₹${perPerson}`;
+        } else {
+            upiBox.style.display = "none";
+        }
+    }
+
+    async function completePayment(tableSlug) {
+        const btn = document.getElementById("confirmPayBtn");
+        const splitCount = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
+        const method = document.getElementById("payMethod")?.value || "UPI";
+
+        btn.disabled = true;
+        btn.textContent = "Processing Payment...";
+
+        try {
+            const res = await fetch(`/api/t/${tableSlug}/pay/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getSafeCSRFToken(),
+                },
+                body: JSON.stringify({
+                    tip: currentTip,
+                    split_count: splitCount,
+                    payment_method: method,
+                }),
+            });
+
+            if (!res.ok) {
+                const errData = await res.json().catch(() => null);
+                throw new Error(errData?.error || `Server returned ${res.status}`);
+            }
+
+            const data = await res.json();
+            if (data.ok) {
+                localStorage.removeItem(`table_perk_{{ table.number }}`);
+                document.getElementById("paymentSection").innerHTML = `
+                    <div style="text-align:center; padding:18px 8px;">
+                        <div style="font-size:2.6rem;">✅</div>
+                        <h3 style="color:#059669; margin:8px 0;">Payment Confirmed!</h3>
+                        <p style="color:#475569; margin:0 0 16px;">
+                            Thank you for dining at <strong>${RESTAURANT_NAME}</strong>! Table {{ table.number }} has been settled via <strong>${method}</strong>.
+                        </p>
+                        <a href="{% url 'customer_menu' table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
+                            Done → Back to Menu
+                        </a>
+                    </div>
+                `;
+            }
+        } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            btn.textContent = "Confirm & Pay Now";
+        }
+    }
+
+    // Auto-unlock Confirm & Pay Now the moment KDS marks the order Ready/Served
+    (function watchOrderServed() {
+        const proto = window.location.protocol === "https:" ? "wss" : "ws";
+        const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+        ckSocket.onmessage = (e) => {
+            const data = JSON.parse(e.data);
+            if (data.event === "ORDER_STATUS" && Number(data.table) === {{ table.number }}) {
+                if (data.status === "READY" || data.status === "SERVED") {
+                    window.location.reload();
+                }
+            }
+        };
+    })();
+
+    document.addEventListener("DOMContentLoaded", updateCheckoutUI);
+</script>
 {% endblock %}

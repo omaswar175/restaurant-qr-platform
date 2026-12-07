@@ -6,14 +6,19 @@ from decimal import Decimal
 import qrcode
 import qrcode.image.svg
 from django.conf import settings
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import user_passes_test
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
-from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert
+from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert, WaitlistEntry
 from django.utils import timezone
+from django.db.models import ProtectedError
+
+
+def is_manager(user):
+    return user.is_active and user.is_superuser
 
 
 def broadcast_live(payload):
@@ -33,6 +38,25 @@ def calculate_distance_meters(lat1, lon1, lat2, lon2):
     return 2 * R * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+def get_best_waitlist_match(table):
+    """Strict First-Come, First-Served: find earliest waiting family fitting this table."""
+    waiting = WaitlistEntry.objects.filter(status="WAITING")
+    return waiting.filter(party_size__lte=table.capacity).first()
+
+
+def estimate_wait_minutes(tables):
+    """Estimate current wait in minutes from live table statuses."""
+    if tables.filter(status="AVAILABLE").exists():
+        return 0
+    if tables.filter(status="BILL").exists():
+        return 5
+    if tables.filter(status="EATING").exists():
+        return 15
+    if tables.filter(status="PREPARING").exists():
+        return 20
+    return 25 if tables.exists() else 0
+
+
 def base_context():
     return {
         "brand_name": getattr(settings, "BRAND_NAME", "TableFlow"),
@@ -41,19 +65,64 @@ def base_context():
     }
 
 
+def customer_waitlist(request):
+    entry = None
+    entry_id = request.GET.get("ticket") or request.session.get("waitlist_ticket_id")
+
+    if request.method == "POST":
+        guest_name = request.POST.get("guest_name", "").strip()
+        phone = request.POST.get("phone", "").strip()
+        party_size = int(request.POST.get("party_size") or 2)
+        if guest_name:
+            entry = WaitlistEntry.objects.create(
+                guest_name=guest_name,
+                phone=phone,
+                party_size=party_size,
+            )
+            request.session["waitlist_ticket_id"] = entry.id
+            broadcast_live({
+                "event": "WAITLIST_UPDATE",
+                "action": "ADDED",
+                "guest": entry.guest_name,
+                "party_size": entry.party_size,
+            })
+            return redirect(f"/waitlist/?ticket={entry.id}")
+
+    if entry_id:
+        entry = WaitlistEntry.objects.filter(id=entry_id).first()
+
+    waiting_list = list(WaitlistEntry.objects.filter(status="WAITING"))
+    queue_position = None
+    if entry and entry.status == "WAITING":
+        for idx, item in enumerate(waiting_list, start=1):
+            if item.id == entry.id:
+                queue_position = idx
+                break
+
+    tables = DiningTable.objects.all()
+    ctx = base_context()
+    ctx.update({
+        "entry": entry,
+        "queue_position": queue_position,
+        "total_waiting": len(waiting_list),
+        "est_wait_mins": estimate_wait_minutes(tables),
+    })
+    return render(request, "customer/waitlist.html", ctx)
+
+
 def customer_menu(request, table_slug):
     table = get_object_or_404(DiningTable, slug=table_slug)
-    if table.status == "AVAILABLE":
-        table.status = "ORDERING"
-        table.save(update_fields=["status"])
-        broadcast_live({"event": "TABLE_UPDATE", "table": table.number, "status": "ORDERING"})
-
     menu_items = MenuItem.objects.filter(is_available=True)
+    featured_items = menu_items.filter(is_featured=True)[:6]
+    if not featured_items.exists():
+        featured_items = menu_items[:5]
+
     active_orders = table.orders.exclude(status="PAID")
     ctx = base_context()
     ctx.update({
         "table": table,
         "menu_items": menu_items,
+        "featured_items": featured_items,
         "active_orders": active_orders,
     })
     return render(request, "customer/menu.html", ctx)
@@ -63,11 +132,16 @@ def customer_checkout(request, table_slug):
     table = get_object_or_404(DiningTable, slug=table_slug)
     unpaid_orders = table.orders.exclude(status="PAID")
     subtotal = sum((o.total_amount for o in unpaid_orders), Decimal("0.00"))
+    has_unserved = unpaid_orders.filter(status__in=["PENDING", "PREPARING"]).exists()
+    can_pay = unpaid_orders.exists() and not has_unserved
+
     ctx = base_context()
     ctx.update({
         "table": table,
         "orders": unpaid_orders,
         "subtotal": subtotal,
+        "can_pay": can_pay,
+        "has_unserved": has_unserved,
     })
     return render(request, "customer/checkout.html", ctx)
 
@@ -82,13 +156,68 @@ def kitchen_display(request):
 
 
 def staff_floor_map(request):
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        if action == "add_waitlist":
+            guest_name = request.POST.get("guest_name", "").strip()
+            phone = request.POST.get("phone", "").strip()
+            party_size = int(request.POST.get("party_size") or 4)
+            notes = request.POST.get("notes", "").strip()
+            if guest_name:
+                entry = WaitlistEntry.objects.create(
+                    guest_name=guest_name,
+                    phone=phone,
+                    party_size=party_size,
+                    notes=notes,
+                )
+                broadcast_live({
+                    "event": "WAITLIST_UPDATE",
+                    "action": "ADDED",
+                    "guest": entry.guest_name,
+                    "party_size": entry.party_size,
+                })
+            return redirect("staff_floor_map")
+
+        elif action == "seat_waitlist":
+            entry = get_object_or_404(WaitlistEntry, id=request.POST.get("entry_id"))
+            table_id = request.POST.get("table_id")
+            if table_id:
+                table = get_object_or_404(DiningTable, id=table_id)
+                entry.status = "SEATED"
+                entry.assigned_table = table
+                entry.save(update_fields=["status", "assigned_table"])
+
+                table.status = "ORDERING"
+                table.save(update_fields=["status"])
+                broadcast_live({
+                    "event": "TABLE_UPDATE",
+                    "table": table.number,
+                    "status": "ORDERING",
+                })
+                broadcast_live({"event": "WAITLIST_UPDATE", "action": "SEATED"})
+            return redirect("staff_floor_map")
+
+        elif action == "cancel_waitlist":
+            entry = get_object_or_404(WaitlistEntry, id=request.POST.get("entry_id"))
+            entry.status = "CANCELLED"
+            entry.save(update_fields=["status"])
+            broadcast_live({"event": "WAITLIST_UPDATE", "action": "CANCELLED"})
+            return redirect("staff_floor_map")
+
     tables = DiningTable.objects.all()
+    available_tables = tables.filter(status="AVAILABLE")
+    waitlist = WaitlistEntry.objects.filter(status="WAITING")
     alerts = ServiceAlert.objects.filter(is_resolved=False).select_related("table")
     paid_orders = Order.objects.filter(status="PAID")
     total_revenue = sum((o.total_amount + o.tip_amount for o in paid_orders), Decimal("0.00"))
+
     ctx = base_context()
     ctx.update({
         "tables": tables,
+        "available_tables": available_tables,
+        "waitlist": waitlist,
+        "est_wait_mins": estimate_wait_minutes(tables),
         "alerts": alerts,
         "total_revenue": total_revenue,
         "total_orders": Order.objects.count(),
@@ -110,8 +239,18 @@ def qr_print_sheet(request):
             "url": table_url,
             "svg": stream.getvalue().decode("utf-8"),
         })
+
+    waitlist_url = request.build_absolute_uri("/waitlist/")
+    wl_img = qrcode.make(waitlist_url, image_factory=qrcode.image.svg.SvgPathImage)
+    wl_stream = io.BytesIO()
+    wl_img.save(wl_stream)
+
     ctx = base_context()
     ctx["qr_cards"] = qr_cards
+    ctx["waitlist_qr"] = {
+        "url": waitlist_url,
+        "svg": wl_stream.getvalue().decode("utf-8"),
+    }
     return render(request, "staff/qr_sheet.html", ctx)
 
 
@@ -166,8 +305,10 @@ def api_place_order(request, table_slug):
     order.total_amount = total
     order.save(update_fields=["total_amount"])
 
-    table.status = "EATING"
-    table.save(update_fields=["status"])
+    # Keep status as ORDERING until kitchen starts cooking or marks ready
+    if table.status not in ("PREPARING", "EATING", "BILL", "HELP"):
+        table.status = "ORDERING"
+        table.save(update_fields=["status"])
 
     broadcast_live({
         "event": "NEW_ORDER",
@@ -175,7 +316,7 @@ def api_place_order(request, table_slug):
         "table": table.number,
         "items": serialized_items,
     })
-    broadcast_live({"event": "TABLE_UPDATE", "table": table.number, "status": "EATING"})
+    broadcast_live({"event": "TABLE_UPDATE", "table": table.number, "status": table.status})
     return JsonResponse({"ok": True, "order_id": order.id})
 
 
@@ -200,7 +341,6 @@ def api_call_waiter(request, table_slug):
     return JsonResponse({"ok": True})
 
 
-
 @require_POST
 def api_update_order_status(request, order_id):
     order = get_object_or_404(Order, id=order_id)
@@ -220,6 +360,23 @@ def api_update_order_status(request, order_id):
 
     order.save(update_fields=update_fields)
 
+    # Sync floor map table status with kitchen progress
+    table = order.table
+    new_table_status = None
+    if new_status == "PREPARING" and table.status not in ("BILL", "HELP"):
+        new_table_status = "PREPARING"
+    elif new_status in ("READY", "SERVED") and table.status not in ("BILL", "HELP"):
+        new_table_status = "EATING"
+
+    if new_table_status and table.status != new_table_status:
+        table.status = new_table_status
+        table.save(update_fields=["status"])
+        broadcast_live({
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": new_table_status,
+        })
+
     broadcast_live({
         "event": "ORDER_STATUS",
         "order_id": order.id,
@@ -232,27 +389,48 @@ def api_update_order_status(request, order_id):
     return JsonResponse({"ok": True})
 
 
-
 @require_POST
 def api_resolve_alert(request, alert_id):
     alert = get_object_or_404(ServiceAlert, id=alert_id)
     alert.is_resolved = True
     alert.save(update_fields=["is_resolved"])
-    alert.table.status = "EATING"
-    alert.table.save(update_fields=["status"])
-    broadcast_live({"event": "TABLE_UPDATE", "table": alert.table.number, "status": "EATING"})
+
+    # Restore table status accurately based on its active orders
+    table = alert.table
+    active_orders = table.orders.exclude(status="PAID")
+    if active_orders.filter(status__in=["READY", "SERVED"]).exists():
+        restored_status = "EATING"
+    elif active_orders.filter(status="PREPARING").exists():
+        restored_status = "PREPARING"
+    elif active_orders.exists():
+        restored_status = "ORDERING"
+    else:
+        restored_status = "AVAILABLE"
+
+    table.status = restored_status
+    table.save(update_fields=["status"])
+    broadcast_live({"event": "TABLE_UPDATE", "table": table.number, "status": restored_status})
     return JsonResponse({"ok": True})
 
 
 @require_POST
 def api_complete_payment(request, table_slug):
     table = get_object_or_404(DiningTable, slug=table_slug)
+    unpaid = table.orders.exclude(status="PAID")
+
+    if not unpaid.exists():
+        return JsonResponse({"error": "No unpaid orders to settle."}, status=400)
+    if unpaid.filter(status__in=["PENDING", "PREPARING"]).exists():
+        return JsonResponse(
+            {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
+            status=400,
+        )
+
     data = json.loads(request.body)
     tip = Decimal(str(data.get("tip", 0)))
     split_count = int(data.get("split_count", 1))
     method = data.get("payment_method", "UPI")
 
-    unpaid = table.orders.exclude(status="PAID")
     for idx, order in enumerate(unpaid):
         order.status = "PAID"
         order.payment_method = method
@@ -263,13 +441,20 @@ def api_complete_payment(request, table_slug):
 
     table.status = "AVAILABLE"
     table.save(update_fields=["status"])
-    broadcast_live({"event": "TABLE_UPDATE", "table": table.number, "status": "AVAILABLE"})
+
+    next_family = get_best_waitlist_match(table)
+    broadcast_live({
+        "event": "TABLE_UPDATE",
+        "table": table.number,
+        "status": "AVAILABLE",
+        "suggested_guest": f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None,
+    })
     return JsonResponse({"ok": True})
 
 
-# --- MANAGER ADMIN DASHBOARD (Add/Delete Tables & Menu, Auto-Generate QRs) ---
+# --- MANAGER-ONLY ADMIN DASHBOARD (Full KDS/Floor Records, Tables, QRs & Menu) ---
 
-@staff_member_required(login_url="/admin/login/")
+@user_passes_test(is_manager, login_url="/admin/login/")
 def manager_dashboard(request):
     base_url = request.build_absolute_uri("/").rstrip("/")
     message = None
@@ -305,7 +490,9 @@ def manager_dashboard(request):
             prep_time = int(request.POST.get("prep_time") or 12)
             description = request.POST.get("description", "").strip()
             allergens = request.POST.get("allergens", "").strip()
+            image_url = request.POST.get("image_url", "").strip()
             is_veg = request.POST.get("is_veg") == "on"
+            is_featured = request.POST.get("is_featured") == "on"
             if name:
                 MenuItem.objects.create(
                     name=name,
@@ -315,13 +502,23 @@ def manager_dashboard(request):
                     prep_time_mins=prep_time,
                     description=description,
                     allergens=allergens,
+                    image_url=image_url,
                     is_veg=is_veg,
+                    is_featured=is_featured,
                     is_available=True,
                 )
                 message = f"'{name}' added to the live menu!"
 
+        elif action == "toggle_featured":
+            item = get_object_or_404(MenuItem, id=request.POST.get("item_id"))
+            item.is_featured = not item.is_featured
+            item.save(update_fields=["is_featured"])
+            state = "added to" if item.is_featured else "removed from"
+            message = f"'{item.name}' {state} the 3D QR Showcase Platter!"
+
+    tables = DiningTable.objects.all().order_by("id")
     tables_with_qr = []
-    for t in DiningTable.objects.all().order_by("id"):
+    for t in tables:
         table_url = f"{base_url}/t/{t.slug}/"
         qr_img = qrcode.make(table_url)
         buf = io.BytesIO()
@@ -329,24 +526,66 @@ def manager_dashboard(request):
         qr_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
         tables_with_qr.append({"table": t, "url": table_url, "qr_b64": qr_b64})
 
-    menu_items = MenuItem.objects.all().order_by("category", "name")
+    menu_items = MenuItem.objects.filter(is_available=True).order_by("category", "name")
+    active_orders = (
+        Order.objects.exclude(status="PAID")
+        .select_related("table")
+        .prefetch_related("items__menu_item")
+        .order_by("-created_at")
+    )
+    alerts = ServiceAlert.objects.filter(is_resolved=False).select_related("table")
+
+    now = timezone.localtime(timezone.now())
+    today_date = now.date()
+
+    # Today's Orders & Paid Revenue
+    today_orders_qs = Order.objects.filter(created_at__date=today_date)
+    today_paid_qs = today_orders_qs.filter(status="PAID")
+    today_revenue = sum((o.total_amount + o.tip_amount for o in today_paid_qs), Decimal("0.00"))
+
+    # Current Month's Orders & Paid Revenue
+    month_orders_qs = Order.objects.filter(
+        created_at__year=today_date.year,
+        created_at__month=today_date.month,
+    )
+    month_paid_qs = month_orders_qs.filter(status="PAID")
+    month_revenue = sum((o.total_amount + o.tip_amount for o in month_paid_qs), Decimal("0.00"))
+
+    # All-Time Totals
+    paid_orders = Order.objects.filter(status="PAID")
+    total_revenue = sum((o.total_amount + o.tip_amount for o in paid_orders), Decimal("0.00"))
+
     ctx = base_context()
     ctx.update({
+        "tables": tables,
         "tables_with_qr": tables_with_qr,
         "menu_items": menu_items,
+        "active_orders": active_orders,
+        "alerts": alerts,
+        "today_orders_count": today_orders_qs.count(),
+        "today_revenue": today_revenue,
+        "month_orders_count": month_orders_qs.count(),
+        "month_revenue": month_revenue,
+        "total_revenue": total_revenue,
+        "total_orders": Order.objects.count(),
         "message": message,
     })
     return render(request, "staff/manager.html", ctx)
 
 
-@staff_member_required(login_url="/admin/login/")
+@user_passes_test(is_manager, login_url="/admin/login/")
 @require_POST
 def delete_menu_item(request, item_id):
-    get_object_or_404(MenuItem, id=item_id).delete()
+    item = get_object_or_404(MenuItem, id=item_id)
+    try:
+        item.delete()
+    except ProtectedError:
+        item.is_available = False
+        item.save(update_fields=["is_available"])
     return redirect("manager_dashboard")
 
 
-@staff_member_required(login_url="/admin/login/")
+@user_passes_test(is_manager, login_url="/admin/login/")
 @require_POST
 def delete_table(request, table_id):
     get_object_or_404(DiningTable, id=table_id).delete()
