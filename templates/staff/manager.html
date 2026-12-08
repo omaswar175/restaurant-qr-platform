@@ -4,25 +4,217 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
-    .mgr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px; }
-    @media (max-width: 900px) { .mgr-grid { grid-template-columns: 1fr; } }
-    .mgr-card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
-    .mgr-card h2 { margin-top: 0; font-size: 1.15rem; color: #f8fafc; }
-    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
-    .mgr-input, .mgr-select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; box-sizing: border-box; margin-bottom: 10px; }
-    .btn-primary { background: #10b981; color: #052e16; font-weight: 700; border: none; padding: 11px 18px; border-radius: 8px; cursor: pointer; width: 100%; }
-    .btn-danger { background: #ef4444; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
-    .qr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin-top: 16px; }
-    .qr-box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 14px; text-align: center; }
-    .qr-box img { width: 140px; height: 140px; background: #fff; padding: 6px; border-radius: 8px; }
-    .menu-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    .menu-table th, .menu-table td { padding: 10px; border-bottom: 1px solid #334155; text-align: left; }
-    .toast { background: #065f46; color: #ecfdf5; padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; font-weight: 600; }
-    .ops-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-    @media (max-width: 900px) { .ops-grid { grid-template-columns: 1fr; } }
-    .ops-box { background: #0f172a; padding: 14px; border-radius: 10px; border: 1px solid #334155; }
-    .kpi-pills { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.92rem; }
-    .kpi-pill { background: #0f172a; border: 1px solid #334155; padding: 6px 12px; border-radius: 8px; }
+    /* Full-bleed responsive scaling for Laptop, Monitor & Tablet */
+    .dashboard-shell {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: clamp(14px, 2vw, 30px) clamp(16px, 2.5vw, 38px);
+        box-sizing: border-box;
+    }
+
+    .dash-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+    .dash-header h1 {
+        margin: 0;
+        font-size: clamp(1.35rem, 2.1vw, 2rem);
+    }
+    .dash-header .sub {
+        margin: 4px 0 0;
+        color: #94a3b8;
+        font-size: 0.92rem;
+    }
+    .header-nav-btns {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .nav-pill-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 10px;
+        font-weight: 800;
+        font-size: 0.9rem;
+        text-decoration: none;
+        border: none;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    /* 4-Card Responsive KPI Strip */
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 18px;
+    }
+    @media (max-width: 1024px) {
+        .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 520px) {
+        .kpi-grid { grid-template-columns: 1fr; }
+    }
+    .kpi-card {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 14px 16px;
+    }
+    .kpi-label {
+        font-size: 0.8rem;
+        color: #94a3b8;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+    .kpi-value {
+        font-size: clamp(1.15rem, 1.5vw, 1.45rem);
+        font-weight: 900;
+        margin-top: 4px;
+        color: #f8fafc;
+    }
+
+    .mgr-grid {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr;
+        gap: 24px;
+        margin-bottom: 28px;
+        align-items: start;
+    }
+    @media (max-width: 1024px) {
+        .mgr-grid { grid-template-columns: 1fr; }
+    }
+
+    .mgr-card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: clamp(16px, 1.8vw, 24px);
+    }
+    .mgr-card h2 {
+        margin-top: 0;
+        font-size: clamp(1.05rem, 1.3vw, 1.25rem);
+        color: #f8fafc;
+    }
+
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 10px;
+    }
+    @media (max-width: 520px) {
+        .form-row { grid-template-columns: 1fr; }
+    }
+
+    .mgr-input, .mgr-select {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #f8fafc;
+        box-sizing: border-box;
+        margin-top: 4px;
+        margin-bottom: 8px;
+        font-size: 0.92rem;
+    }
+    .btn-primary {
+        background: #10b981;
+        color: #052e16;
+        font-weight: 800;
+        border: none;
+        padding: 11px 18px;
+        border-radius: 9px;
+        cursor: pointer;
+        width: 100%;
+        font-size: 0.95rem;
+    }
+    .btn-danger {
+        background: #ef4444;
+        color: #fff;
+        border: none;
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.85rem;
+        font-weight: 700;
+    }
+
+    .qr-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+        gap: 16px;
+        margin-top: 16px;
+    }
+    .qr-box {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 14px;
+        text-align: center;
+    }
+    .qr-box img {
+        width: 140px;
+        height: 140px;
+        background: #fff;
+        padding: 6px;
+        border-radius: 8px;
+    }
+
+    .table-responsive {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .menu-table {
+        width: 100%;
+        min-width: 680px;
+        border-collapse: collapse;
+        margin-top: 12px;
+    }
+    .menu-table th, .menu-table td {
+        padding: 12px 10px;
+        border-bottom: 1px solid #334155;
+        text-align: left;
+    }
+    .menu-table th {
+        color: #94a3b8;
+        font-size: 0.82rem;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+
+    .toast {
+        background: #065f46;
+        color: #ecfdf5;
+        border: 1px solid #10b981;
+        padding: 12px 16px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        font-weight: 700;
+    }
+    .ops-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+    }
+    @media (max-width: 960px) {
+        .ops-grid { grid-template-columns: 1fr; }
+    }
+    .ops-box {
+        background: #0f172a;
+        padding: 16px;
+        border-radius: 12px;
+        border: 1px solid #334155;
+    }
 </style>
 {% endblock %}
 
@@ -33,10 +225,10 @@
             <h1>Manager Admin Dashboard</h1>
             <p class="sub">Full Operations Monitor • Tables & Auto-QRs • Live Menu</p>
         </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <a href="{% url 'qr_print_sheet' %}" class="btn-primary" style="text-decoration:none; width:auto;">🖨️ Print All QRs</a>
-            <a href="{% url 'staff_floor_map' %}" class="btn-primary" style="text-decoration:none; width:auto; background:#3b82f6; color:#fff;">🗺️ Floor Map</a>
-            <a href="{% url 'kitchen_display' %}" class="btn-primary" style="text-decoration:none; width:auto; background:#f59e0b; color:#111;">🍳 KDS</a>
+        <div class="header-nav-btns">
+            <a href="{% url 'qr_print_sheet' %}" class="nav-pill-btn" style="background:#10b981; color:#052e16;">🖨️ Print All QRs</a>
+            <a href="{% url 'staff_floor_map' %}" class="nav-pill-btn" style="background:#3b82f6; color:#fff;">🗺️ Floor Map</a>
+            <a href="{% url 'kitchen_display' %}" class="nav-pill-btn" style="background:#f59e0b; color:#111;">🍳 KDS</a>
         </div>
     </header>
 
@@ -45,42 +237,56 @@
     {% endif %}
 
     <!-- MANAGER-ONLY LIVE KDS & FLOOR OPERATIONS MONITOR -->
-    <div class="mgr-card" style="margin-bottom: 32px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+    <div class="mgr-card" style="margin-bottom: 28px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <h2 style="margin:0;">📊 Live KDS & Floor Operations Record</h2>
-            <div class="kpi-pills">
-                <span class="kpi-pill">📅 Today: <strong>{{ today_orders_count }} orders</strong> • <strong style="color:#10b981;">₹{{ today_revenue }}</strong></span>
-                <span class="kpi-pill">🗓️ This Month: <strong>{{ month_orders_count }} orders</strong> • <strong style="color:#38bdf8;">₹{{ month_revenue }}</strong></span>
-                <span class="kpi-pill">🏆 All-Time: <strong>{{ total_orders }} orders</strong> • <strong style="color:#fbbf24;">₹{{ total_revenue }}</strong></span>
-                <span class="kpi-pill">🔔 Active Alerts: <strong style="color:#f59e0b;">{{ alerts|length }}</strong></span>
+            <span style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-label">📅 Today's Sales</div>
+                <div class="kpi-value" style="color:#10b981;">₹{{ today_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ today_orders_count }} orders)</small></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">🗓️ This Month</div>
+                <div class="kpi-value" style="color:#38bdf8;">₹{{ month_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ month_orders_count }} orders)</small></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">🏆 All-Time Revenue</div>
+                <div class="kpi-value" style="color:#fbbf24;">₹{{ total_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ total_orders }} orders)</small></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">🔔 Active Table Alerts</div>
+                <div class="kpi-value" style="color:{% if alerts %}#f59e0b{% else %}#6ee7b7{% endif %};">{{ alerts|length }} Pending</div>
             </div>
         </div>
 
         <div class="ops-grid">
             <div class="ops-box">
-                <h3 style="margin:0 0 10px; font-size:0.95rem; color:#93c5fd;">🍳 Active Kitchen Queue ({{ active_orders|length }})</h3>
+                <h3 style="margin:0 0 10px; font-size:0.98rem; color:#93c5fd;">🍳 Active Kitchen Queue ({{ active_orders|length }})</h3>
                 {% for o in active_orders %}
-                <div style="padding:8px 0; border-bottom:1px dashed #334155; font-size:0.88rem;">
+                <div style="padding:8px 0; border-bottom:1px dashed #334155; font-size:0.9rem;">
                     <div style="display:flex; justify-content:space-between;">
                         <span><strong>Table {{ o.table.number }} • #{{ o.id }}</strong></span>
-                        <span style="color:#fbbf24; font-weight:600;">
+                        <span style="color:#fbbf24; font-weight:700;">
                             {{ o.get_status_display }}{% if o.estimated_mins %} ({{ o.estimated_mins }}m){% endif %}
                         </span>
                     </div>
-                    <div style="color:#94a3b8; font-size:0.82rem; margin-top:3px;">
+                    <div style="color:#94a3b8; font-size:0.84rem; margin-top:3px;">
                         {% for it in o.items.all %}{{ it.quantity }}× {{ it.menu_item.name }} ({{ it.spice_level }}){% if not forloop.last %}, {% endif %}{% endfor %}
                     </div>
                 </div>
                 {% empty %}
-                <p style="color:#64748b; font-size:0.85rem; margin:0;">No active kitchen orders right now.</p>
+                <p style="color:#64748b; font-size:0.88rem; margin:0;">No active kitchen orders right now.</p>
                 {% endfor %}
             </div>
 
             <div class="ops-box">
-                <h3 style="margin:0 0 10px; font-size:0.95rem; color:#6ee7b7;">🗺️ Live Floor & Service Status ({{ tables|length }} Tables)</h3>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                <h3 style="margin:0 0 10px; font-size:0.98rem; color:#6ee7b7;">🗺️ Live Floor & Service Status ({{ tables|length }} Tables)</h3>
+                <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin-bottom:12px;">
                     {% for t in tables %}
-                    <div style="padding:8px 12px; border-radius:8px; background:#1e293b; border:1px solid #475569; font-size:0.85rem;">
+                    <div style="padding:8px 10px; border-radius:8px; background:#1e293b; border:1px solid #475569; font-size:0.85rem;">
                         <strong>T{{ t.number }}</strong>: {{ t.get_status_display }}
                     </div>
                     {% endfor %}
@@ -90,7 +296,7 @@
                 <div style="border-top:1px dashed #334155; padding-top:10px;">
                     <strong style="font-size:0.85rem; color:#fca5a5;">🔔 Pending Service Alerts:</strong>
                     {% for a in alerts %}
-                    <div style="font-size:0.83rem; color:#fecaca; margin-top:4px;">
+                    <div style="font-size:0.85rem; color:#fecaca; margin-top:4px;">
                         • Table {{ a.table.number }} — {{ a.get_alert_type_display }}
                     </div>
                     {% endfor %}
@@ -177,11 +383,11 @@
                 </div>
                 <input type="text" name="description" class="mgr-input" placeholder="Short description (e.g., Chargrilled cottage cheese in rich tomato gravy)">
                 <input type="url" name="image_url" class="mgr-input" placeholder="Dish Photo URL (optional — paste direct image link for 3D platter)">
-                <div style="display:flex; gap:18px; flex-wrap:wrap; margin-bottom:12px;">
-                    <label style="display:flex; align-items:center; gap:8px;">
+                <div style="display:flex; gap:18px; flex-wrap:wrap; margin:6px 0 14px;">
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
                         <input type="checkbox" name="is_veg" checked> Pure Vegetarian (Green Dot)
                     </label>
-                    <label style="display:flex; align-items:center; gap:8px;">
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
                         <input type="checkbox" name="is_featured" checked> ✨ Show on 3D QR Showcase Platter
                     </label>
                 </div>
@@ -190,7 +396,7 @@
         </div>
     </div>
 
-    <div class="mgr-card" style="margin-bottom: 32px;">
+    <div class="mgr-card" style="margin-bottom: 28px;">
         <h2>📱 Active Tables & Instant QR Codes ({{ tables_with_qr|length }} Tables)</h2>
         <div class="qr-list">
             {% for item in tables_with_qr %}
@@ -212,47 +418,64 @@
 
     <div class="mgr-card">
         <h2>📋 Live Menu Items ({{ menu_items|length }} Dishes)</h2>
-        <table class="menu-table">
-            <thead>
-                <tr>
-                    <th>Dish</th>
-                    <th>Category</th>
-                    <th>KDS Station</th>
-                    <th>Price</th>
-                    <th>3D Platter</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for dish in menu_items %}
-                <tr>
-                    <td>
-                        <strong>{% if dish.is_veg %}🟢{% else %}🔴{% endif %} {{ dish.name }}</strong>
-                        {% if dish.description %}<br><small style="color:#94a3b8;">{{ dish.description }}</small>{% endif %}
-                    </td>
-                    <td>{{ dish.category }}</td>
-                    <td>{{ dish.station }}</td>
-                    <td>₹{{ dish.price }}</td>
-                    <td>
-                        <form method="POST" style="margin:0;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="toggle_featured">
-                            <input type="hidden" name="item_id" value="{{ dish.id }}">
-                            <button type="submit" style="background:{% if dish.is_featured %}#f59e0b; color:#111{% else %}#334155; color:#cbd5e1{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem;">
-                                {% if dish.is_featured %}✨ Featured{% else %}☆ Add to 3D{% endif %}
-                            </button>
-                        </form>
-                    </td>
-                    <td>
-                        <form method="POST" action="{% url 'delete_menu_item' dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
-                            {% csrf_token %}
-                            <button type="submit" class="btn-danger">Delete</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <div class="table-responsive">
+            <table class="menu-table">
+                <thead>
+                    <tr>
+                        <th>Dish</th>
+                        <th>Category</th>
+                        <th>KDS Station</th>
+                        <th>Price</th>
+                        <th>3D Platter</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dish in menu_items %}
+                    <tr>
+                        <td>
+                            <strong>{% if dish.is_veg %}🟢{% else %}🔴{% endif %} {{ dish.name }}</strong>
+                            {% if dish.description %}<br><small style="color:#94a3b8;">{{ dish.description }}</small>{% endif %}
+                        </td>
+                        <td>{{ dish.category }}</td>
+                        <td>{{ dish.station }}</td>
+                        <td>₹{{ dish.price }}</td>
+                        <td>
+                            <form method="POST" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="toggle_featured">
+                                <input type="hidden" name="item_id" value="{{ dish.id }}">
+                                <button type="submit" style="background:{% if dish.is_featured %}#f59e0b; color:#111{% else %}#334155; color:#cbd5e1{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem;">
+                                    {% if dish.is_featured %}✨ Featured{% else %}☆ Add to 3D{% endif %}
+                                </button>
+                            </form>
+                        </td>
+                        <td>
+                            <form method="POST" action="{% url 'delete_menu_item' dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function initManagerLiveSync() {
+    const proto = window.location.protocol === "https:" ? "wss" : "ws";
+    const mgrSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+    mgrSocket.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "ALERT_RESOLVED"].includes(data.event)) {
+            window.location.reload();
+        }
+    };
+})();
+</script>
 {% endblock %}

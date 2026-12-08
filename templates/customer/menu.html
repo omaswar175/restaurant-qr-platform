@@ -200,30 +200,108 @@
         background: #fde68a;
     }
 
-    /* TABLE PLAY LOUNGE MODAL */
+    /* MULTI-GENERATIONAL TABLE PLAY HUB */
     .game-modal {
-        width: min(94vw, 440px);
+        width: min(96vw, 490px);
+        max-height: 92vh;
+        overflow-y: auto;
         background: #0f172a;
         color: #f8fafc;
         border: 1px solid #334155;
-        border-radius: 18px;
-        padding: 18px;
+        border-radius: 20px;
+        padding: 16px;
     }
-    .game-modal::backdrop { background: rgba(0, 0, 0, 0.72); }
+    .game-modal::backdrop { background: rgba(0, 0, 0, 0.78); }
+
+    .lounge-progress {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 8px 12px;
+        margin: 10px 0;
+        font-size: 0.82rem;
+    }
+    .progress-steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-top: 6px;
+        text-align: center;
+        font-weight: 700;
+        font-size: 0.74rem;
+    }
+    .p-step {
+        background: #0f172a;
+        color: #64748b;
+        padding: 5px 4px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+    }
+    .p-step.done {
+        background: #064e3b;
+        color: #6ee7b7;
+        border-color: #10b981;
+    }
+    .p-step.active {
+        background: #78350f;
+        color: #fde68a;
+        border-color: #f59e0b;
+    }
+
+    .food-arrival-banner {
+        display: none;
+        background: linear-gradient(135deg, #059669, #047857);
+        color: #ecfdf5;
+        border: 2px solid #6ee7b7;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 10px;
+        text-align: center;
+        font-weight: 800;
+        font-size: 0.95rem;
+    }
+
+    .player-sync-bar {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+    }
+    .player-sync-bar input {
+        flex: 1;
+        min-width: 140px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid #475569;
+        background: #1e293b;
+        color: #fff;
+        font-size: 0.95rem;
+    }
+    .btn-room-share {
+        background: #1e293b;
+        color: #38bdf8;
+        border: 1px solid #38bdf8;
+        border-radius: 10px;
+        padding: 8px 11px;
+        font-weight: 800;
+        font-size: 0.8rem;
+        cursor: pointer;
+    }
+
     .game-tabs {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-        margin: 12px 0 16px;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin: 10px 0 14px;
     }
     .g-tab {
         background: #1e293b;
-        color: #cbd5e1;
+        color: #e2e8f0;
         border: 1px solid #334155;
-        padding: 8px 4px;
-        border-radius: 10px;
-        font-size: 0.78rem;
-        font-weight: 700;
+        padding: 11px 8px;
+        border-radius: 11px;
+        font-size: 0.9rem;
+        font-weight: 800;
         cursor: pointer;
     }
     .g-tab.active {
@@ -231,95 +309,143 @@
         color: #111827;
         border-color: #fbbf24;
     }
+
+    /* Senior-friendly large controls */
+    .mg-card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: 14px;
+    }
+    .mg-btn {
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        border-radius: 11px;
+        padding: 12px 14px;
+        font-size: 0.95rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+    .mg-btn-amber {
+        background: #f59e0b;
+        color: #111827;
+        border: none;
+        border-radius: 11px;
+        padding: 12px 14px;
+        font-size: 0.95rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+    .mg-btn-green {
+        background: #10b981;
+        color: #052e16;
+        border: none;
+        border-radius: 11px;
+        padding: 12px 14px;
+        font-size: 0.95rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    /* 1. Grid (Tic-Tac-Toe) */
     .ttt-board {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 8px;
-        max-width: 250px;
+        max-width: 260px;
         margin: 12px auto;
     }
     .ttt-cell {
-        height: 74px;
-        background: #1e293b;
-        border: 1px solid #475569;
+        height: 78px;
+        background: #0f172a;
+        border: 2px solid #475569;
         border-radius: 12px;
-        font-size: 1.9rem;
+        font-size: 2rem;
         font-weight: 900;
         color: #f8fafc;
         cursor: pointer;
     }
-    .wheel-wrap {
-        position: relative;
-        width: 210px;
-        height: 210px;
-        margin: 12px auto;
-    }
-    .wheel-disc {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        border: 5px solid #fde68a;
-        background: conic-gradient(
-            #d97706 0deg 60deg,
-            #059669 60deg 120deg,
-            #2563eb 120deg 180deg,
-            #dc2626 180deg 240deg,
-            #7c3aed 240deg 300deg,
-            #0d9488 300deg 360deg
-        );
-        transition: transform 3.2s cubic-bezier(0.17, 0.67, 0.14, 0.99);
+
+    /* 2. Generational Clash Trivia */
+    .era-pills {
         display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 800;
-        font-size: 0.85rem;
-        text-align: center;
-        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5);
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
     }
-    .wheel-pointer {
-        position: absolute;
-        top: -12px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 1.4rem;
-        z-index: 5;
-    }
-    .perk-ticket {
-        background: linear-gradient(135deg, #065f46, #047857);
-        border: 1px dashed #6ee7b7;
-        padding: 12px;
-        border-radius: 12px;
-        margin-top: 12px;
-        text-align: center;
-    }
-    .buzzer-btn {
-        width: 140px;
-        height: 140px;
-        border-radius: 50%;
-        background: radial-gradient(circle at 35% 35%, #ef4444, #991b1b);
-        border: 5px solid #fca5a5;
-        color: #fff;
-        font-size: 1.15rem;
-        font-weight: 900;
-        cursor: pointer;
-        box-shadow: 0 10px 25px rgba(239, 68, 68, 0.45);
-        margin: 10px auto;
-        display: block;
-    }
-    .buzzer-btn:active { transform: scale(0.94); }
-    .icebreaker-card {
-        background: #1e293b;
+    .era-pill {
+        background: #0f172a;
+        color: #cbd5e1;
         border: 1px solid #475569;
-        border-radius: 14px;
-        padding: 18px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .era-pill.active {
+        background: #38bdf8;
+        color: #0f172a;
+        border-color: #7dd3fc;
+    }
+    .trivia-opt {
+        width: 100%;
+        text-align: left;
+        background: #0f172a;
+        color: #f8fafc;
+        border: 2px solid #475569;
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: 0.98rem;
+        font-weight: 700;
+        margin-top: 8px;
+        cursor: pointer;
+    }
+    .trivia-opt.correct { background: #065f46; border-color: #10b981; color: #ecfdf5; }
+    .trivia-opt.wrong { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+
+    /* 3. Desi Dumb Charades */
+    .charades-card {
+        background: linear-gradient(135deg, #1e1b4b, #312e81);
+        border: 2px solid #818cf8;
+        border-radius: 16px;
+        padding: 24px 16px;
         text-align: center;
-        font-size: 1.05rem;
-        font-weight: 600;
-        line-height: 1.45;
-        min-height: 90px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        margin: 10px 0;
+    }
+    .charades-word {
+        font-size: 1.65rem;
+        font-weight: 900;
+        color: #fef08a;
+        line-height: 1.25;
+        margin: 8px 0;
+    }
+
+    /* 4. Family Polls */
+    .poll-choice {
+        position: relative;
+        overflow: hidden;
+        width: 100%;
+        text-align: left;
+        background: #0f172a;
+        color: #f8fafc;
+        border: 2px solid #475569;
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: 0.96rem;
+        font-weight: 700;
+        margin-top: 8px;
+        cursor: pointer;
+    }
+    .poll-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        background: rgba(56, 189, 248, 0.25);
+        z-index: 0;
+        transition: width 0.35s ease;
     }
 </style>
 
@@ -372,8 +498,8 @@
     <section class="live-tracker" id="liveTracker">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <strong>🍳 Live Order Tracker — Table {{ table.number }}</strong>
-            <button type="button" onclick="openGameLounge()" style="background:#1e293b; color:#fde68a; border:none; padding:5px 11px; border-radius:999px; font-size:0.78rem; font-weight:700; cursor:pointer;">
-                🎮 Play While You Wait
+            <button type="button" onclick="openGameLounge()" style="background:#1e293b; color:#fde68a; border:none; padding:6px 12px; border-radius:999px; font-size:0.82rem; font-weight:800; cursor:pointer;">
+                🎮 Table Play Hub
             </button>
         </div>
         {% for order in active_orders %}
@@ -382,7 +508,7 @@
                 <div><strong>Order #{{ order.id }}</strong> — <span class="order-status-text">
                     {% if order.status == 'PREPARING' %}
                         🔥 Chef is cooking ({{ order.estimated_mins|default:15 }} mins)
-                    {% elif order.status == 'READY' %}
+                    {% elif order.status == 'READY' or order.status == 'SERVED' %}
                         ✅ Ready to Serve!
                     {% else %}
                         ⏳ Sent to Kitchen
@@ -446,64 +572,133 @@
     </div>
 </div>
 
-<!-- TABLE PLAY LOUNGE MODAL (All 3 Game Modes) -->
+<!-- MULTI-GENERATIONAL TABLE PLAY HUB MODAL -->
 <dialog id="gameModal" class="game-modal">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="margin:0;">🎮 Table {{ table.number }} Play Lounge</h3>
-        <button type="button" onclick="document.getElementById('gameModal').close()" style="background:#334155; color:#fff; border:none; border-radius:8px; padding:5px 10px; cursor:pointer;">✕</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+            <h3 style="margin:0; font-size:1.1rem;" id="loungeHeaderTitle">🎮 Table {{ table.number }} Play Hub</h3>
+            <small style="color:#94a3b8;">Room Code: <strong style="color:#fde68a;">#T{{ table.number }}</strong> • Multi-Phone Sync</small>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="langToggleBtn" onclick="toggleLoungeLang()" style="background:#1e293b; color:#fde68a; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-weight:800; font-size:0.8rem; cursor:pointer;">
+                EN / हिंदी
+            </button>
+            <button type="button" onclick="document.getElementById('gameModal').close()" style="background:#334155; color:#fff; border:none; border-radius:8px; padding:6px 11px; font-weight:800; cursor:pointer;">✕</button>
+        </div>
     </div>
 
+    <!-- SLIM LIVE KITCHEN PROGRESS BAR -->
+    <div class="lounge-progress">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span id="loungeOrderLabel" style="color:#cbd5e1; font-weight:700;">🍽️ Kitchen Status</span>
+            <span id="loungeEtaBadge" style="color:#fbbf24; font-weight:800;">
+                {% if active_orders %}In Progress{% else %}Ready to Order{% endif %}
+            </span>
+        </div>
+        <div class="progress-steps">
+            <div class="p-step {% if active_orders %}done{% endif %}" id="stepReceived">1. Order Received</div>
+            <div class="p-step {% for o in active_orders %}{% if o.status == 'PREPARING' %}active{% elif o.status == 'READY' or o.status == 'SERVED' %}done{% endif %}{% endfor %}" id="stepPreparing">2. Chef Preparing</div>
+            <div class="p-step {% for o in active_orders %}{% if o.status == 'READY' or o.status == 'SERVED' %}done{% endif %}{% endfor %}" id="stepPlating">3. Plating & Ready</div>
+        </div>
+    </div>
+
+    <!-- AUTO-PAUSE ON FOOD ARRIVAL BANNER -->
+    <div id="foodArrivalBanner" class="food-arrival-banner">
+        🍽️ Your food is arriving! Scores paused — enjoy your meal!
+    </div>
+
+    <!-- PLAYER NAME & ONE-SCAN ROOM SHARE -->
+    <div class="player-sync-bar">
+        <input type="text" id="playerNameInput" placeholder="Your Name (e.g., Dada, Mom, Aarav)">
+        <button type="button" class="btn-room-share" onclick="copyTableRoomLink()">🔗 Invite Family</button>
+    </div>
+
+    <!-- 4 GAME TABS (GRID, TRIVIA, CHARADES, FAMILY POLL) -->
     <div class="game-tabs">
         <button type="button" class="g-tab active" onclick="switchGameTab('ttt', this)">⭕❌ Grid</button>
-        <button type="button" class="g-tab" onclick="switchGameTab('wheel', this)">🎡 Spin Perk</button>
-        <button type="button" class="g-tab" onclick="switchGameTab('multi', this)">⚡ Live Table</button>
-        <button type="button" class="g-tab" onclick="switchGameTab('talk', this)">🎲 Prompts</button>
+        <button type="button" class="g-tab" onclick="switchGameTab('trivia', this)">🎬 Trivia</button>
+        <button type="button" class="g-tab" onclick="switchGameTab('charades', this)">🎭 Charades</button>
+        <button type="button" class="g-tab" onclick="switchGameTab('polls', this)">🗳️ Family Poll</button>
     </div>
 
-    <!-- TAB 1: TIC-TAC-TOE (VS CHEF BOT OR 2-PLAYER) -->
+    <!-- 1. GRID (TIC-TAC-TOE — LIVE MULTI-PHONE SYNC OR VS CHEF BOT) -->
     <div id="game-ttt" class="game-pane">
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem;">
-            <span id="tttStatus">Your turn (❌)</span>
-            <select id="tttMode" onchange="resetTTT()" style="background:#1e293b; color:#fff; border:1px solid #475569; border-radius:6px; padding:4px 8px;">
-                <option value="bot">vs Chef Bot 🤖</option>
-                <option value="2p">2 Players (Pass Phone)</option>
-            </select>
+        <div class="mg-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.88rem;">
+                <span id="tttStatus" style="font-weight:800;">Your turn (❌)</span>
+                <select id="tttMode" onchange="onTTTModeChange()" style="background:#0f172a; color:#fff; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-weight:700;">
+                    <option value="2p" selected>Live 2 Phones (2P) 📱↔📱</option>
+                    <option value="bot">vs Chef Bot 🤖</option>
+                </select>
+            </div>
+            <div id="tttRoleBadge" style="font-size:0.78rem; color:#38bdf8; margin-top:6px; font-weight:700;">
+                Tap any square on either phone to claim ❌ — the other phone plays ⭕ live!
+            </div>
+            <div class="ttt-board" id="tttBoard"></div>
+            <button type="button" class="mg-btn" style="width:100%;" onclick="resetTTT(true)">↻ New Grid Round</button>
         </div>
-        <div class="ttt-board" id="tttBoard"></div>
-        <button type="button" class="btn-secondary" style="width:100%;" onclick="resetTTT()">↻ New Round</button>
     </div>
 
-    <!-- TAB 2: SPIN THE WHEEL FOR A TABLE PERK -->
-    <div id="game-wheel" class="game-pane" style="display:none; text-align:center;">
-        <p style="font-size:0.85rem; color:#cbd5e1; margin:0 0 6px;">Spin once per table visit to win an instant treat!</p>
-        <div class="wheel-wrap">
-            <div class="wheel-pointer">🔻</div>
-            <div class="wheel-disc" id="wheelDisc">TAP<br>SPIN</div>
+    <!-- 2. GENERATIONAL CLASH TRIVIA -->
+    <div id="game-trivia" class="game-pane" style="display:none;">
+        <div class="mg-card">
+            <div class="era-pills" id="eraPills">
+                <button type="button" class="era-pill active" onclick="setTriviaEra('ALL', this)">🌟 All Eras</button>
+                <button type="button" class="era-pill" onclick="setTriviaEra('70S', this)">📻 70s/80s Seniors</button>
+                <button type="button" class="era-pill" onclick="setTriviaEra('90S', this)">📼 90s/2000s Parents</button>
+                <button type="button" class="era-pill" onclick="setTriviaEra('GENZ', this)">⚡ Gen Z Pop</button>
+            </div>
+            <div id="triviaEraTag" style="font-size:0.78rem; color:#38bdf8; font-weight:800; text-transform:uppercase;">ALL ERAS</div>
+            <div id="triviaQuestionText" style="font-size:1.08rem; font-weight:800; margin:6px 0 10px; line-height:1.4;"></div>
+            <div id="triviaOptionsBox"></div>
+            <div id="triviaFeedback" style="margin-top:10px; font-weight:800; color:#fde68a; min-height:22px;"></div>
+            <div style="display:flex; gap:8px; margin-top:10px;">
+                <button type="button" class="mg-btn-amber" style="flex:1;" onclick="broadcastNextTrivia()">Next Question →</button>
+            </div>
+            <div id="triviaLeaderboard" style="margin-top:12px; padding-top:10px; border-top:1px solid #334155; font-size:0.86rem; color:#cbd5e1;">
+                🏆 Table Leaderboard: Answer a question to score points!
+            </div>
         </div>
-        <button type="button" id="spinBtn" class="btn-primary" style="width:100%;" onclick="spinPerkWheel()">🎡 Spin for Table Perk</button>
-        <div id="perkResultBox" class="perk-ticket" style="display:none;"></div>
     </div>
 
-    <!-- TAB 3: LIVE MULTIPLAYER TABLE BUZZER & TRIVIA (WEBSOCKET) -->
-    <div id="game-multi" class="game-pane" style="display:none; text-align:center;">
-        <div style="display:flex; gap:8px; margin-bottom:10px;">
-            <input type="text" id="playerNameInput" placeholder="Enter your name" style="flex:1; padding:8px 10px; border-radius:8px; border:1px solid #475569; background:#1e293b; color:#fff;">
-            <button type="button" onclick="nextLiveTrivia()" style="background:#3b82f6; color:#fff; border:none; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer;">Next Q →</button>
+    <!-- 3. DESI DUMB CHARADES / HEADS UP! -->
+    <div id="game-charades" class="game-pane" style="display:none;">
+        <div class="mg-card">
+            <div style="display:flex; gap:6px; margin-bottom:8px;">
+                <select id="charadesCategory" onchange="nextCharadesCard(true)" style="flex:1; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:9px; padding:9px; font-weight:700;">
+                    <option value="FOOD">🍛 Indian Street Food & Dishes</option>
+                    <option value="MOVIES">🎬 Classic Bollywood Dialogues & Films</option>
+                    <option value="PLACES">🕌 Famous Landmarks & Festivals</option>
+                </select>
+                <span style="background:#0f172a; border:1px solid #475569; padding:8px 12px; border-radius:9px; font-weight:800; color:#34d399;">
+                    Score: <span id="charadesScore">0</span>
+                </span>
+            </div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin:4px 0;">Hold phone on forehead or act it out — zero typing needed!</p>
+            <div class="charades-card">
+                <div style="font-size:0.75rem; color:#c7d2fe; letter-spacing:1px; text-transform:uppercase;">ACT / CLUE THIS OUT</div>
+                <div class="charades-word" id="charadesWord">Pani Puri (Golgappa)</div>
+                <div style="font-size:0.82rem; color:#a5b4fc;" id="charadesHint">Tap "Got It!" when your family guesses right</div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" class="mg-btn-green" onclick="scoreCharades(true)">✅ Got It! (+1)</button>
+                <button type="button" class="mg-btn" style="background:#475569;" onclick="scoreCharades(false)">⏭ Pass Word</button>
+            </div>
         </div>
-        <div id="liveTriviaCard" style="background:#1e293b; padding:12px; border-radius:10px; font-size:0.9rem; margin-bottom:8px;">
-            <strong>Q1:</strong> Which spice gives biryani its signature golden color & aroma?
-        </div>
-        <button type="button" class="buzzer-btn" onclick="pressTableBuzzer()">🔔 BUZZ!</button>
-        <div id="buzzerStatus" style="font-weight:800; color:#fde68a; min-height:24px; font-size:0.92rem;"></div>
-        <div id="liveScoreboard" style="font-size:0.8rem; color:#94a3b8; margin-top:6px;">All phones at Table {{ table.number }} sync automatically!</div>
     </div>
 
-    <!-- TAB 4: TABLE ICEBREAKER PROMPTS -->
-    <div id="game-talk" class="game-pane" style="display:none;">
-        <div class="icebreaker-card" id="icebreakerText">
-            What is the one street food dish you could eat every single day?
+    <!-- 4. FAMILY POLLS ("WHO IN THE FAMILY?") -->
+    <div id="game-polls" class="game-pane" style="display:none;">
+        <div class="mg-card">
+            <div style="font-size:0.78rem; color:#fbbf24; font-weight:800; text-transform:uppercase;">LIVE FAMILY VOTE • ANONYMOUS</div>
+            <div id="pollQuestionText" style="font-size:1.08rem; font-weight:800; margin:6px 0 10px;"></div>
+            <div id="pollOptionsContainer"></div>
+            <div style="display:flex; gap:6px; margin-top:12px;">
+                <input type="text" id="customPollChoice" placeholder="Add a family member's name..." style="flex:1; padding:9px 10px; border-radius:9px; border:1px solid #475569; background:#0f172a; color:#fff;">
+                <button type="button" class="mg-btn" onclick="addCustomPollChoice()">+ Add</button>
+            </div>
+            <button type="button" class="mg-btn-amber" style="width:100%; margin-top:10px;" onclick="nextFamilyPoll()">🎲 Next Family Poll →</button>
         </div>
-        <button type="button" class="btn-primary" style="width:100%; margin-top:12px;" onclick="nextIcebreaker()">🎲 Next Table Prompt</button>
     </div>
 </dialog>
 
@@ -675,12 +870,60 @@
     };
 })();
 
-// --- TABLE PLAY LOUNGE LOGIC ---
+// =========================================================
+// MULTI-GENERATIONAL TABLE PLAY HUB (ALL AGES + MULTI-PHONE)
+// =========================================================
 const TABLE_NUM = "{{ table.number }}";
+const CLIENT_DEVICE_ID = "dev_" + Math.random().toString(36).slice(2, 10);
+let loungeLang = "EN";
+
+function getPlayerName() {
+    const raw = (document.getElementById("playerNameInput")?.value || "").trim();
+    if (raw) {
+        localStorage.setItem("table_player_name", raw);
+        return raw;
+    }
+    return localStorage.getItem("table_player_name") || "Family Guest";
+}
+
+function sendTableGameEvent(payload) {
+    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
+        custSocket.send(JSON.stringify({
+            ...payload,
+            table: TABLE_NUM,
+            senderId: CLIENT_DEVICE_ID
+        }));
+    }
+}
+
+function copyTableRoomLink() {
+    const shareUrl = `${window.location.origin}/t/{{ table.slug }}/?play=1`;
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+    alert(`Share this link or scan Table ${TABLE_NUM}'s QR on any phone to join Room #T${TABLE_NUM}:\n${shareUrl}`);
+}
+
+function toggleLoungeLang() {
+    loungeLang = loungeLang === "EN" ? "HI" : "EN";
+    document.getElementById("loungeHeaderTitle").textContent =
+        loungeLang === "HI" ? `🎮 टेबल ${TABLE_NUM} फैमिली गेम्स` : `🎮 Table ${TABLE_NUM} Play Hub`;
+    document.getElementById("loungeOrderLabel").textContent =
+        loungeLang === "HI" ? "🍽️ किचन ऑर्डर स्टेटस" : "🍽️ Kitchen Status";
+    renderTriviaQuestion();
+    renderFamilyPoll();
+}
+
 function openGameLounge() {
-    resetTTT();
-    loadSavedPerk();
+    const savedName = localStorage.getItem("table_player_name");
+    if (savedName) document.getElementById("playerNameInput").value = savedName;
+    renderTTT();
+    updateTTTStatusText();
+    renderTriviaQuestion();
+    nextCharadesCard(false);
+    renderFamilyPoll();
     document.getElementById("gameModal").showModal();
+    sendTableGameEvent({ event: "GAME_TTT_SYNC_REQ" });
 }
 
 function switchGameTab(tabId, btn) {
@@ -690,10 +933,12 @@ function switchGameTab(tabId, btn) {
     btn.classList.add("active");
 }
 
-// 1. Tic-Tac-Toe
+// --- 1. GRID (TIC-TAC-TOE — REAL-TIME MULTI-PHONE 2P & VS CHEF BOT) ---
 let tttCells = Array(9).fill("");
 let tttTurn = "X";
 let tttOver = false;
+let myTTTSymbol = null;
+let tttPlayers = { X: null, O: null };
 const winLines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 
 function checkTTTWinner(b) {
@@ -701,6 +946,37 @@ function checkTTTWinner(b) {
         if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
     }
     return b.includes("") ? null : "DRAW";
+}
+
+function updateTTTStatusText() {
+    const mode = document.getElementById("tttMode").value;
+    const statusEl = document.getElementById("tttStatus");
+    const roleEl = document.getElementById("tttRoleBadge");
+
+    if (mode === "bot") {
+        roleEl.textContent = "Playing vs Chef Bot 🤖 on this phone";
+        if (!tttOver) statusEl.textContent = tttTurn === "X" ? "Your turn (❌)" : "Chef Bot thinking...";
+        return;
+    }
+
+    if (!myTTTSymbol) {
+        roleEl.textContent = "Tap any square to play ❌ (another phone automatically plays ⭕)";
+    } else if (myTTTSymbol === "X") {
+        roleEl.textContent = `You are ❌ (${tttPlayers.X || getPlayerName()}) • Opponent is ⭕ (${tttPlayers.O || "Waiting for 2nd phone..."})`;
+    } else {
+        roleEl.textContent = `You are ⭕ (${tttPlayers.O || getPlayerName()}) • Opponent is ❌ (${tttPlayers.X || "Player 1"})`;
+    }
+
+    if (!tttOver) {
+        if (!myTTTSymbol) {
+            statusEl.textContent = "Turn: ❌ (Tap to start!)";
+        } else if (tttTurn === myTTTSymbol) {
+            statusEl.textContent = `🟢 Your turn (${myTTTSymbol === "X" ? "❌" : "⭕"})`;
+        } else {
+            const oppName = tttTurn === "X" ? (tttPlayers.X || "Other Phone") : (tttPlayers.O || "Other Phone");
+            statusEl.textContent = `⏳ Waiting for ${oppName} (${tttTurn === "X" ? "❌" : "⭕"})...`;
+        }
+    }
 }
 
 function renderTTT() {
@@ -716,134 +992,339 @@ function renderTTT() {
     });
 }
 
+function handleTTTWinState() {
+    const res = checkTTTWinner(tttCells);
+    if (!res) return false;
+    tttOver = true;
+    const statusEl = document.getElementById("tttStatus");
+    if (res === "DRAW") {
+        statusEl.textContent = "🤝 It's a Tie!";
+    } else {
+        const winnerName = tttPlayers[res] || (res === "X" ? "❌" : "⭕");
+        statusEl.textContent = `🎉 ${winnerName} (${res === "X" ? "❌" : "⭕"}) Wins!`;
+    }
+    return true;
+}
+
 function playTTTMove(idx) {
     if (tttOver || tttCells[idx]) return;
-    tttCells[idx] = tttTurn;
-    renderTTT();
-    let res = checkTTTWinner(tttCells);
-    if (res) {
-        tttOver = true;
-        document.getElementById("tttStatus").textContent =
-            res === "DRAW" ? "🤝 It's a Tie!" : (res === "X" ? "🎉 ❌ Wins!" : "🎉 ⭕ Wins!");
+    const mode = document.getElementById("tttMode").value;
+
+    if (mode === "2p") {
+        if (!myTTTSymbol) {
+            if (!tttPlayers.X && tttTurn === "X") {
+                myTTTSymbol = "X";
+                tttPlayers.X = getPlayerName();
+            } else if (!tttPlayers.O && tttTurn === "O") {
+                myTTTSymbol = "O";
+                tttPlayers.O = getPlayerName();
+            } else {
+                alert("Two phones are already playing this round! Tap 'New Grid Round' to play next.");
+                return;
+            }
+        }
+        if (tttTurn !== myTTTSymbol) {
+            return;
+        }
+
+        tttCells[idx] = myTTTSymbol;
+        tttTurn = myTTTSymbol === "X" ? "O" : "X";
+        renderTTT();
+        handleTTTWinState();
+        updateTTTStatusText();
+
+        sendTableGameEvent({
+            event: "GAME_TTT_MOVE",
+            cells: tttCells,
+            turn: tttTurn,
+            players: tttPlayers
+        });
         return;
     }
+
+    tttCells[idx] = "X";
+    renderTTT();
+    if (handleTTTWinState()) return;
+
+    tttTurn = "O";
+    updateTTTStatusText();
+    setTimeout(() => {
+        const empty = tttCells.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+        if (empty.length) {
+            const pick = empty[Math.floor(Math.random() * empty.length)];
+            tttCells[pick] = "O";
+            renderTTT();
+            if (handleTTTWinState()) return;
+        }
+        tttTurn = "X";
+        updateTTTStatusText();
+    }, 300);
+}
+
+function onTTTModeChange() {
     const mode = document.getElementById("tttMode").value;
-    if (mode === "bot" && tttTurn === "X") {
-        tttTurn = "O";
-        document.getElementById("tttStatus").textContent = "Chef Bot thinking...";
-        setTimeout(() => {
-            const empty = tttCells.map((v, i) => v === "" ? i : null).filter(v => v !== null);
-            if (empty.length) {
-                const pick = empty[Math.floor(Math.random() * empty.length)];
-                tttCells[pick] = "O";
-                renderTTT();
-                const botRes = checkTTTWinner(tttCells);
-                if (botRes) {
-                    tttOver = true;
-                    document.getElementById("tttStatus").textContent =
-                        botRes === "DRAW" ? "🤝 It's a Tie!" : "🤖 Chef Bot Wins!";
-                    return;
-                }
-            }
-            tttTurn = "X";
-            document.getElementById("tttStatus").textContent = "Your turn (❌)";
-        }, 320);
-    } else {
-        tttTurn = tttTurn === "X" ? "O" : "X";
-        document.getElementById("tttStatus").textContent = `Player ${tttTurn === "X" ? "❌" : "⭕"}'s turn`;
+    resetTTT(false);
+    if (mode === "2p") {
+        sendTableGameEvent({ event: "GAME_TTT_MODE", mode: "2p" });
     }
 }
 
-function resetTTT() {
+function resetTTT(broadcast) {
     tttCells = Array(9).fill("");
     tttTurn = "X";
     tttOver = false;
-    document.getElementById("tttStatus").textContent = "Your turn (❌)";
+    myTTTSymbol = null;
+    tttPlayers = { X: null, O: null };
     renderTTT();
-}
-
-// 2. Spin-the-Wheel Table Perk
-const tablePerks = [
-    "🌶️ Free Roasted Masala Papad",
-    "🥤 Free Mint Chaas / Lemon Soda",
-    "🍨 10% Off Any Dessert",
-    "🎉 ₹30 Off Your Table Bill",
-    "🧄 Free Garlic Naan Basket",
-    "⭐ Chef's Complimentary Starter Bite"
-];
-
-function loadSavedPerk() {
-    const saved = localStorage.getItem(`table_perk_${TABLE_NUM}`);
-    if (saved) {
-        const box = document.getElementById("perkResultBox");
-        box.style.display = "block";
-        box.innerHTML = `<strong>🏆 Table ${TABLE_NUM} Unlocked Perk!</strong><br><span style="font-size:1.05rem;">${saved}</span><br><small style="color:#a7f3d0;">Show this screen to your server</small>`;
-        document.getElementById("spinBtn").disabled = true;
-        document.getElementById("spinBtn").textContent = "✓ Table Perk Claimed";
+    updateTTTStatusText();
+    if (broadcast) {
+        sendTableGameEvent({ event: "GAME_TTT_RESET" });
     }
 }
 
-function spinPerkWheel() {
-    if (localStorage.getItem(`table_perk_${TABLE_NUM}`)) return;
-    const btn = document.getElementById("spinBtn");
-    btn.disabled = true;
-    const prize = tablePerks[Math.floor(Math.random() * tablePerks.length)];
-    const deg = 1440 + Math.floor(Math.random() * 360);
-    document.getElementById("wheelDisc").style.transform = `rotate(${deg}deg)`;
-    setTimeout(() => {
-        localStorage.setItem(`table_perk_${TABLE_NUM}`, prize);
-        loadSavedPerk();
-    }, 3300);
-}
-
-// 3. Live Multiplayer Table Buzzer & Trivia
-const triviaBank = [
-    "Q1: Which spice gives biryani its signature golden color & aroma? (Ans: Saffron / Kesar)",
-    "Q2: What traditional clay oven is used to bake naan & tandoori chicken? (Ans: Tandoor)",
-    "Q3: Which fruit is blended with yogurt to make India's most famous summer lassi? (Ans: Mango)",
-    "Q4: Which whole spice looks like a tiny green pod and flavors masala chai? (Ans: Cardamom / Elaichi)",
-    "Q5: What slow-cooked black lentil dish is simmered overnight with butter & cream? (Ans: Dal Makhani)"
-];
-let triviaIdx = 0;
-
-function pressTableBuzzer() {
-    const player = (document.getElementById("playerNameInput").value || "Guest").trim();
-    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
-        custSocket.send(JSON.stringify({
-            event: "GAME_BUZZ",
-            table: TABLE_NUM,
-            player: player
-        }));
+// --- 2. GENERATIONAL CLASH TRIVIA ---
+const triviaQuestions = [
+    {
+        era: "70S",
+        eraLabel: "📻 1970s/80s Retro Classics",
+        qEN: "In the 1975 classic 'Sholay', what was the name of Basanti's beloved horse?",
+        qHI: "1975 की फिल्म 'शोले' में बसंती की घोड़ी का नाम क्या था?",
+        opts: ["Dhanno", "Chetak", "Badal", "Toofan"],
+        ans: 0
+    },
+    {
+        era: "70S",
+        eraLabel: "📻 1970s/80s Retro Classics",
+        qEN: "Which legendary singer sang 'Mere Sapno Ki Rani' in Aradhana (1969)?",
+        qHI: "'मेरे सपनों की रानी' (1969) किस महान गायक ने गाया था?",
+        opts: ["Mohammed Rafi", "Kishore Kumar", "Mukesh", "Manna Dey"],
+        ans: 1
+    },
+    {
+        era: "90S",
+        eraLabel: "📼 1990s/2000s Nostalgia",
+        qEN: "Which iconic 90s Indian TV show featured Mukesh Khanna as India's first superhero?",
+        qHI: "90 के दशक के किस मशहूर टीवी शो में मुकेश खन्ना पहले भारतीय सुपरहीरो बने थे?",
+        opts: ["Junior G", "Shaktimaan", "Captain Vyom", "Aryamaan"],
+        ans: 1
+    },
+    {
+        era: "90S",
+        eraLabel: "📼 1990s/2000s Nostalgia",
+        qEN: "In '3 Idiots', what was Rancho's real full name?",
+        qHI: "'3 इडियट्स' फिल्म में रैंचो का असली नाम क्या था?",
+        opts: ["Chatur Ramalingam", "Phunsukh Wangdu", "Raju Rastogi", "Farhan Qureshi"],
+        ans: 1
+    },
+    {
+        era: "GENZ",
+        eraLabel: "⚡ Gen Z Pop Culture & Slang",
+        qEN: "In Gen Z slang, what does 'Let them cook' mean?",
+        qHI: "Gen Z भाषा में 'Let them cook' का क्या मतलब होता है?",
+        opts: ["Order extra food", "Let them do their thing brilliantly", "Leave the kitchen", "Cancel the plan"],
+        ans: 1
+    },
+    {
+        era: "GENZ",
+        eraLabel: "⚡ Gen Z Pop Culture & Slang",
+        qEN: "Which spice gives royal Hyderabadi biryani its golden color and aroma?",
+        qHI: "शाही बिरयानी को सुनहरा रंग और खुशबू कौन सा मसाला देता है?",
+        opts: ["Saffron (Kesar)", "Cardamom (Elaichi)", "Cumin (Jeera)", "Clove (Laung)"],
+        ans: 0
     }
-    document.getElementById("buzzerStatus").textContent = `🚨 ${player} buzzed first!`;
+];
+let selectedEra = "ALL";
+let currentTriviaIdx = 0;
+let triviaAnswered = false;
+let tableScores = {};
+
+function getFilteredTrivia() {
+    return selectedEra === "ALL"
+        ? triviaQuestions
+        : triviaQuestions.filter(item => item.era === selectedEra);
 }
 
-function nextLiveTrivia() {
-    triviaIdx = (triviaIdx + 1) % triviaBank.length;
-    const qText = triviaBank[triviaIdx];
-    document.getElementById("liveTriviaCard").textContent = qText;
-    document.getElementById("buzzerStatus").textContent = "";
-    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
-        custSocket.send(JSON.stringify({
-            event: "GAME_QUESTION",
-            table: TABLE_NUM,
-            question: qText
-        }));
+function setTriviaEra(era, btn) {
+    selectedEra = era;
+    currentTriviaIdx = 0;
+    document.querySelectorAll(".era-pill").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    renderTriviaQuestion();
+}
+
+function renderTriviaQuestion() {
+    const pool = getFilteredTrivia();
+    const item = pool[currentTriviaIdx % pool.length];
+    triviaAnswered = false;
+    document.getElementById("triviaEraTag").textContent = item.eraLabel;
+    document.getElementById("triviaQuestionText").textContent = loungeLang === "HI" ? item.qHI : item.qEN;
+    document.getElementById("triviaFeedback").textContent = "";
+
+    const box = document.getElementById("triviaOptionsBox");
+    box.innerHTML = "";
+    item.opts.forEach((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "trivia-opt";
+        btn.textContent = `${["A", "B", "C", "D"][idx]}. ${opt}`;
+        btn.onclick = () => submitTriviaAnswer(idx, item.ans, btn);
+        box.appendChild(btn);
+    });
+}
+
+function submitTriviaAnswer(chosenIdx, correctIdx, btn) {
+    if (triviaAnswered) return;
+    triviaAnswered = true;
+    const allBtns = document.querySelectorAll("#triviaOptionsBox .trivia-opt");
+    allBtns[correctIdx].classList.add("correct");
+    const player = getPlayerName();
+
+    if (chosenIdx === correctIdx) {
+        document.getElementById("triviaFeedback").textContent = `🎉 Correct, ${player}! +10 Points`;
+        tableScores[player] = (tableScores[player] || 0) + 10;
+        renderLeaderboard();
+        sendTableGameEvent({ event: "GAME_TRIVIA_SCORE", player, score: tableScores[player] });
+    } else {
+        btn.classList.add("wrong");
+        document.getElementById("triviaFeedback").textContent = `❌ Close! Correct answer highlighted in green.`;
     }
 }
 
-// 4. Table Icebreaker Prompts
-const icebreakers = [
-    "What is the one street food dish you could eat every single day?",
-    "Whoever at this table has the lowest phone battery picks the dessert!",
-    "What is the spiciest dish anyone at this table has ever survived?",
-    "If you could teleport anywhere in the world for dinner tomorrow, where would we go?",
-    "Rate everyone's current hunger level from 1 to 10—who is the hangriest?"
+function broadcastNextTrivia() {
+    const pool = getFilteredTrivia();
+    currentTriviaIdx = (currentTriviaIdx + 1) % pool.length;
+    renderTriviaQuestion();
+    sendTableGameEvent({ event: "GAME_TRIVIA_NEXT", era: selectedEra, idx: currentTriviaIdx });
+}
+
+function renderLeaderboard() {
+    const entries = Object.entries(tableScores).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) return;
+    document.getElementById("triviaLeaderboard").innerHTML =
+        "🏆 <strong>Live Table Leaderboard:</strong> " +
+        entries.map(([name, pts], i) => `${i === 0 ? "👑" : "•"} ${name}: <strong>${pts}</strong>`).join(" &nbsp;|&nbsp; ");
+}
+
+// --- 3. DESI DUMB CHARADES / HEADS UP! ---
+const charadesBank = {
+    FOOD: [
+        "Pani Puri (Golgappa)",
+        "Sizzling Paneer Tikka",
+        "South Indian Filter Coffee",
+        "Hot Jalebi with Rabri",
+        "Butter Naan & Dal Makhani",
+        "Mumbai Vada Pav"
+    ],
+    MOVIES: [
+        "Mogambo Khush Hua!",
+        "Kitne Aadmi The? (Sholay)",
+        "Bade Bade Deshon Mein... (DDLJ)",
+        "All Izz Well (3 Idiots)",
+        "Pushpa — Jhukega Nahi!",
+        "Mere Paas Maa Hai (Deewaar)"
+    ],
+    PLACES: [
+        "Taj Mahal, Agra",
+        "Holi Color Festival",
+        "Marine Drive, Mumbai",
+        "Diwali Firecrackers & Diya",
+        "Jaipur Hawa Mahal",
+        "Cricket World Cup Final"
+    ]
+};
+let charadesIdx = 0;
+let charadesPoints = 0;
+
+function nextCharadesCard(resetIdx) {
+    const cat = document.getElementById("charadesCategory").value;
+    const list = charadesBank[cat] || charadesBank.FOOD;
+    if (resetIdx) charadesIdx = 0;
+    const word = list[charadesIdx % list.length];
+    document.getElementById("charadesWord").textContent = word;
+    sendTableGameEvent({ event: "GAME_CHARADES", word });
+}
+
+function scoreCharades(guessedRight) {
+    const cat = document.getElementById("charadesCategory").value;
+    const list = charadesBank[cat] || charadesBank.FOOD;
+    if (guessedRight) {
+        charadesPoints += 1;
+        document.getElementById("charadesScore").textContent = charadesPoints;
+    }
+    charadesIdx = (charadesIdx + 1) % list.length;
+    nextCharadesCard(false);
+}
+
+// --- 4. FAMILY POLLS ("WHO IN THE FAMILY?") ---
+const familyPolls = [
+    {
+        qEN: "Who in the family takes the longest to get ready for dinner?",
+        qHI: "परिवार में डिनर के लिए तैयार होने में सबसे ज्यादा समय कौन लेता है?",
+        choices: ["Grandparents", "Mom", "Dad", "Gen Z Kids"]
+    },
+    {
+        qEN: "Who will finish their entire plate first tonight?",
+        qHI: "आज रात अपनी पूरी प्लेट सबसे पहले कौन खत्म करेगा?",
+        choices: ["Grandparents", "Mom", "Dad", "Gen Z Kids"]
+    },
+    {
+        qEN: "Who is most likely to order dessert even when completely full?",
+        qHI: "पेट भरा होने पर भी मिठाई (डेज़र्ट) कौन ऑर्डर करेगा?",
+        choices: ["Grandparents", "Mom", "Dad", "Gen Z Kids"]
+    },
+    {
+        qEN: "Two Truths & A Lie: Who tells the funniest childhood stories?",
+        qHI: "बचपन के सबसे मज़ेदार किस्से कौन सुनाता है?",
+        choices: ["Dada / Nana", "Dadi / Nani", "Mom / Dad", "Kids"]
+    }
 ];
-let iceIdx = 0;
-function nextIcebreaker() {
-    iceIdx = (iceIdx + 1) % icebreakers.length;
-    document.getElementById("icebreakerText").textContent = icebreakers[iceIdx];
+let pollIdx = 0;
+let pollVotes = {};
+
+function renderFamilyPoll() {
+    const poll = familyPolls[pollIdx % familyPolls.length];
+    document.getElementById("pollQuestionText").textContent = loungeLang === "HI" ? poll.qHI : poll.qEN;
+    const container = document.getElementById("pollOptionsContainer");
+    container.innerHTML = "";
+
+    const totalVotes = Object.values(pollVotes).reduce((a, b) => a + b, 0);
+    poll.choices.forEach(choice => {
+        const count = pollVotes[choice] || 0;
+        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "poll-choice";
+        btn.innerHTML = `
+            <span class="poll-fill" style="width:${pct}%;"></span>
+            <span style="position:relative; z-index:1; display:flex; justify-content:space-between;">
+                <span>${choice}</span>
+                <span>${count} vote${count === 1 ? "" : "s"} (${pct}%)</span>
+            </span>
+        `;
+        btn.onclick = () => {
+            pollVotes[choice] = (pollVotes[choice] || 0) + 1;
+            renderFamilyPoll();
+            sendTableGameEvent({ event: "GAME_POLL_VOTE", pollIdx, choice });
+        };
+        container.appendChild(btn);
+    });
+}
+
+function addCustomPollChoice() {
+    const input = document.getElementById("customPollChoice");
+    const name = input.value.trim();
+    if (!name) return;
+    const poll = familyPolls[pollIdx % familyPolls.length];
+    if (!poll.choices.includes(name)) poll.choices.push(name);
+    input.value = "";
+    renderFamilyPoll();
+}
+
+function nextFamilyPoll() {
+    pollIdx = (pollIdx + 1) % familyPolls.length;
+    pollVotes = {};
+    renderFamilyPoll();
+    sendTableGameEvent({ event: "GAME_POLL_NEXT", pollIdx });
 }
 
 // Live countdown on customer phone
@@ -858,18 +1339,81 @@ setInterval(() => {
     });
 }, 1000);
 
+// Auto-open Table Play Hub if joined via ?play=1 invite link
+if (new URLSearchParams(window.location.search).get("play") === "1") {
+    window.addEventListener("DOMContentLoaded", () => {
+        enterFullMenu();
+        openGameLounge();
+    });
+}
+
 // Listen for live KDS updates & Table Multiplayer Game events over WebSocket
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
 const custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
 custSocket.onmessage = (e) => {
     const data = JSON.parse(e.data);
-    if (data.event === "ORDER_STATUS" && String(data.table) === TABLE_NUM) {
-        window.location.reload();
-    } else if (data.event === "GAME_BUZZ" && String(data.table) === TABLE_NUM) {
-        document.getElementById("buzzerStatus").textContent = `🚨 ${data.player} buzzed first!`;
-    } else if (data.event === "GAME_QUESTION" && String(data.table) === TABLE_NUM) {
-        document.getElementById("liveTriviaCard").textContent = data.question;
-        document.getElementById("buzzerStatus").textContent = "";
+    if (String(data.table) !== TABLE_NUM) return;
+
+    if (data.event === "ORDER_STATUS") {
+        const modal = document.getElementById("gameModal");
+        if (modal && modal.open && (data.status === "READY" || data.status === "SERVED")) {
+            document.getElementById("stepPreparing").className = "p-step done";
+            document.getElementById("stepPlating").className = "p-step done";
+            document.getElementById("loungeEtaBadge").textContent = "Food Ready!";
+            document.getElementById("foodArrivalBanner").style.display = "block";
+            setTimeout(() => window.location.reload(), 3200);
+        } else {
+            window.location.reload();
+        }
+    } else if (data.event === "GAME_TTT_MOVE") {
+        document.getElementById("tttMode").value = "2p";
+        tttCells = data.cells;
+        tttTurn = data.turn;
+        tttPlayers = data.players || tttPlayers;
+        if (!myTTTSymbol && tttPlayers.X && data.senderId !== CLIENT_DEVICE_ID) {
+            myTTTSymbol = "O";
+            tttPlayers.O = getPlayerName();
+        }
+        renderTTT();
+        if (!handleTTTWinState()) {
+            updateTTTStatusText();
+        }
+    } else if (data.event === "GAME_TTT_RESET") {
+        tttCells = Array(9).fill("");
+        tttTurn = "X";
+        tttOver = false;
+        myTTTSymbol = null;
+        tttPlayers = { X: null, O: null };
+        renderTTT();
+        updateTTTStatusText();
+    } else if (data.event === "GAME_TTT_MODE") {
+        document.getElementById("tttMode").value = data.mode;
+        resetTTT(false);
+    } else if (data.event === "GAME_TTT_SYNC_REQ" && data.senderId !== CLIENT_DEVICE_ID) {
+        if (tttCells.some(c => c !== "")) {
+            sendTableGameEvent({
+                event: "GAME_TTT_MOVE",
+                cells: tttCells,
+                turn: tttTurn,
+                players: tttPlayers
+            });
+        }
+    } else if (data.event === "GAME_TRIVIA_SCORE") {
+        tableScores[data.player] = data.score;
+        renderLeaderboard();
+    } else if (data.event === "GAME_TRIVIA_NEXT") {
+        selectedEra = data.era;
+        currentTriviaIdx = data.idx;
+        renderTriviaQuestion();
+    } else if (data.event === "GAME_CHARADES") {
+        document.getElementById("charadesWord").textContent = data.word;
+    } else if (data.event === "GAME_POLL_VOTE" && data.pollIdx === pollIdx && data.senderId !== CLIENT_DEVICE_ID) {
+        pollVotes[data.choice] = (pollVotes[data.choice] || 0) + 1;
+        renderFamilyPoll();
+    } else if (data.event === "GAME_POLL_NEXT") {
+        pollIdx = data.pollIdx;
+        pollVotes = {};
+        renderFamilyPoll();
     }
 };
 </script>

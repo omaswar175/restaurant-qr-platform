@@ -5,6 +5,45 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
+    /* Full-bleed responsive scaling across Phones, Tablets, Laptops & Floor TVs */
+    .dash-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: clamp(12px, 2vw, 28px) clamp(14px, 2.5vw, 34px);
+        box-sizing: border-box;
+    }
+
+    .dash-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .dash-header h1 {
+        margin: 0;
+        font-size: clamp(1.25rem, 2vw, 1.85rem);
+    }
+    .kpi-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: clamp(0.85rem, 1vw, 0.98rem);
+    }
+    .btn-floor-fs {
+        background: #1e293b;
+        color: #f8fafc;
+        border: 1px solid #475569;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.82rem;
+        cursor: pointer;
+    }
+    .btn-floor-fs:hover { background: #334155; }
+
     .wait-banner {
         background: #1e293b;
         border: 1px solid #334155;
@@ -17,8 +56,65 @@
         flex-wrap: wrap;
         gap: 12px;
     }
-    .wait-pills { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.9rem; }
+    .wait-pills { display: flex; gap: 10px; flex-wrap: wrap; font-size: clamp(0.85rem, 1vw, 0.95rem); }
     .wait-pill { background: #0f172a; border: 1px solid #475569; padding: 6px 12px; border-radius: 8px; }
+
+    /* Responsive Floor Grid + Sidebar Architecture */
+    .floor-layout {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 20px;
+        align-items: start;
+    }
+    @media (min-width: 960px) {
+        .floor-layout {
+            grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+        }
+        .side-stack {
+            position: sticky;
+            top: 16px;
+        }
+    }
+    @media (min-width: 1500px) {
+        .floor-layout {
+            grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr) minmax(320px, 0.9fr);
+        }
+        .side-stack {
+            display: contents;
+        }
+        .waitlist-card, .alerts-panel {
+            position: sticky;
+            top: 16px;
+        }
+    }
+
+    .tables-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+        gap: clamp(12px, 1.4vw, 18px);
+    }
+    @media (min-width: 960px) {
+        .tables-grid {
+            grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+        }
+    }
+
+    .table-tile {
+        min-height: 138px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        padding: 14px 10px;
+        border-radius: 14px;
+        box-sizing: border-box;
+    }
+    .table-tile h2 {
+        font-size: clamp(1.3rem, 1.6vw, 1.7rem);
+        margin: 0 0 4px;
+    }
+
     .side-stack { display: flex; flex-direction: column; gap: 20px; }
     .waitlist-card {
         background: #1e293b;
@@ -119,6 +215,7 @@
             <span>Total Orders: <strong>{{ total_orders }}</strong></span>
             <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
             <span id="wsStatus" class="status-pill online">● Live Sync</span>
+            <button type="button" id="floorFsBtn" class="btn-floor-fs" onclick="toggleFloorFullscreen()">🖥️ Full Screen</button>
         </div>
     </header>
 
@@ -244,6 +341,28 @@
 {% block extra_js %}
 <script src="{% static 'js/realtime.js' %}"></script>
 <script>
+function toggleFloorFullscreen() {
+    const btn = document.getElementById("floorFsBtn");
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().then(() => {
+            if (btn) btn.textContent = "↙ Exit Full Screen";
+        }).catch(() => {});
+    } else {
+        document.exitFullscreen().then(() => {
+            if (btn) btn.textContent = "🖥️ Full Screen";
+        }).catch(() => {});
+    }
+}
+
+async function keepFloorAwake() {
+    try {
+        if ("wakeLock" in navigator) {
+            await navigator.wakeLock.request("screen");
+        }
+    } catch (e) {}
+}
+document.addEventListener("DOMContentLoaded", keepFloorAwake);
+
 (function initWaitlistSync() {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const wlSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
