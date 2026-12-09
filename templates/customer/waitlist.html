@@ -23,6 +23,10 @@
         <a href="{% url 'customer_menu' entry.assigned_table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
             Open Table {{ entry.assigned_table.number }} Menu →
         </a>
+        <a href="{% url 'customer_waitlist' %}?new=1"
+           style="display:block; margin-top:14px; color:#64748b; font-size:0.86rem; font-weight:600; text-decoration:underline;">
+            New Visit? Join Waiting List Again →
+        </a>
     </section>
 
     {% elif entry and entry.status == "WAITING" %}
@@ -46,6 +50,10 @@
         <p style="font-size:0.85rem; color:#475569;">
             Keep this page open—it updates automatically the moment your table is assigned!
         </p>
+        <a href="{% url 'customer_waitlist' %}?new=1"
+           style="display:inline-block; margin-top:6px; color:#64748b; font-size:0.82rem; text-decoration:underline;">
+            Register Another Family →
+        </a>
     </section>
 
     {% else %}
@@ -59,7 +67,7 @@
             {% csrf_token %}
             <label style="display:block; margin-bottom:12px; font-weight:600;">
                 Your Name
-                <input type="text" name="guest_name" placeholder="e.g., Om Aswar" required
+                <input type="text" name="guest_name" placeholder="e.g., Ram " required
                        style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
             </label>
 

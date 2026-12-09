@@ -1,10 +1,11 @@
 from django.contrib import admin
-from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert
+from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert, WaitlistEntry
 
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
+    fields = ("menu_item", "quantity", "spice_level", "portion", "selected_customizations", "notes", "station_done")
 
 
 @admin.register(DiningTable)
@@ -15,9 +16,24 @@ class DiningTableAdmin(admin.ModelAdmin):
 
 @admin.register(MenuItem)
 class MenuItemAdmin(admin.ModelAdmin):
-    list_display = ("name", "category", "station", "price", "is_veg", "prep_time_mins", "is_available")
-    list_filter = ("category", "station", "is_veg", "is_available")
-    list_editable = ("price", "is_available")
+    list_display = ("name", "category", "station", "price", "is_veg", "prep_time_mins", "is_featured", "is_available")
+    list_filter = ("category", "station", "is_veg", "is_featured", "is_available")
+    list_editable = ("price", "is_featured", "is_available")
+    search_fields = ("name", "description", "allergens")
+    fields = (
+        "name",
+        "description",
+        "price",
+        "category",
+        "station",
+        "is_veg",
+        "prep_time_mins",
+        "allergens",
+        "image_url",
+        "customizations",
+        "is_featured",
+        "is_available",
+    )
 
 
 @admin.register(Order)
@@ -32,3 +48,10 @@ class ServiceAlertAdmin(admin.ModelAdmin):
     list_display = ("table", "alert_type", "is_resolved", "created_at")
     list_filter = ("is_resolved", "alert_type")
     list_editable = ("is_resolved",)
+
+
+@admin.register(WaitlistEntry)
+class WaitlistEntryAdmin(admin.ModelAdmin):
+    list_display = ("guest_name", "party_size", "phone", "status", "assigned_table", "created_at")
+    list_filter = ("status",)
+    list_editable = ("status",)

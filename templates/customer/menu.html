@@ -200,6 +200,18 @@
         background: #fde68a;
     }
 
+    /* NON-VEG TAB ACCENT */
+    .tab.non-veg-tab {
+        border-color: #fca5a5;
+        color: #b91c1c;
+        font-weight: 700;
+    }
+    .tab.non-veg-tab.active {
+        background: #dc2626;
+        border-color: #dc2626;
+        color: #ffffff;
+    }
+
     /* MULTI-GENERATIONAL TABLE PLAY HUB */
     .game-modal {
         width: min(96vw, 490px);
@@ -527,6 +539,7 @@
 
     <nav class="category-tabs">
         <button class="tab active" onclick="filterMenu('ALL', this)">All</button>
+        <button class="tab non-veg-tab" onclick="filterMenu('NON_VEG', this)">🔴 Non-Veg</button>
         <button class="tab" onclick="filterMenu('STARTERS', this)">Starters</button>
         <button class="tab" onclick="filterMenu('MAINS', this)">Mains</button>
         <button class="tab" onclick="filterMenu('BREADS', this)">Breads & Rice</button>
@@ -536,7 +549,7 @@
 
     <main class="menu-list">
         {% for item in menu_items %}
-        <article class="dish-card" data-category="{{ item.category }}">
+        <article class="dish-card" data-category="{{ item.category }}" data-veg="{{ item.is_veg|yesno:'true,false' }}">
             <div class="dish-info">
                 <div class="dish-title">
                     <span class="veg-dot {% if not item.is_veg %}non-veg{% endif %}"></span>
@@ -724,11 +737,27 @@
 {% block extra_js %}
 <script src="{% static 'js/cart.js' %}?v=3"></script>
 <script>
+// Menu Category + Dedicated Non-Veg Section Filter
+window.filterMenu = function (category, btn) {
+    document.querySelectorAll(".category-tabs .tab").forEach(t => t.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+
+    document.querySelectorAll(".dish-card").forEach(card => {
+        if (category === "ALL") {
+            card.style.display = "";
+        } else if (category === "NON_VEG") {
+            card.style.display = card.dataset.veg === "false" ? "" : "none";
+        } else {
+            card.style.display = card.dataset.category === category ? "" : "none";
+        }
+    });
+};
+
 (function initPlatterShowcase() {
     const categoryImages = {
         STARTERS: "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80",
         MAINS: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80",
-        BREADS: "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=400&q=80",
+        BREADS: "https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=400&q=80",
         BEVERAGES: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80",
         DRINKS: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80",
         DESSERTS: "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80"
@@ -739,16 +768,18 @@
         const n = (name || "").toLowerCase();
         if (n.includes("biryani") || n.includes("pulao") || n.includes("rice"))
             return "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("naan") || n.includes("roti") || n.includes("paratha") || n.includes("kulcha") || n.includes("chapati") || n.includes("bread"))
+            return "https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("butter chicken") || n.includes("chicken") || n.includes("mutton") || n.includes("curry") || n.includes("masala"))
+            return "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80";
+        if (n.includes("tikka") || n.includes("kebab") || n.includes("tandoor") || n.includes("paneer"))
+            return "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80";
         if (n.includes("lassi") || n.includes("mango") || n.includes("shake") || n.includes("juice") || n.includes("coffee") || n.includes("tea") || n.includes("chai"))
             return "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80";
         if (n.includes("pizza"))
             return "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80";
         if (n.includes("burger"))
             return "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("naan") || n.includes("roti") || n.includes("paratha") || n.includes("kulcha"))
-            return "https://images.unsplash.com/photo-1626074353765-517a681e40be?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("tikka") || n.includes("kebab") || n.includes("tandoor") || n.includes("paneer"))
-            return "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80";
         if (n.includes("sweet") || n.includes("mitha") || n.includes("mittha") || n.includes("jamun") || n.includes("jalebi") || n.includes("cake") || n.includes("ice") || n.includes("dessert"))
             return "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80";
         return categoryImages[category] || categoryImages.MAINS;
@@ -807,15 +838,16 @@
         const dots = dotsEl.querySelectorAll(".orbit-dot");
 
         nodes.forEach((node, idx) => {
+            const isFront = idx === activeIdx;
             const rel = (idx - activeIdx + count) % count;
             const angle = (rel / count) * Math.PI * 2;
-            const x = Math.sin(angle) * 105;
-            const z = Math.cos(angle);
-            const y = -z * 18 + 10;
-            const scale = z > 0.7 ? 1.38 : (0.68 + (z + 1) * 0.16);
+            const x = isFront ? 0 : Math.sin(angle) * 105;
+            const z = isFront ? 1 : Math.cos(angle);
+            const y = isFront ? -8 : (-z * 18 + 10);
+            const scale = isFront ? 1.42 : (0.68 + (z + 1) * 0.14);
             node.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-            node.style.zIndex = Math.round((z + 2) * 10);
-            node.style.opacity = z < -0.5 ? "0.65" : "1";
+            node.style.zIndex = isFront ? 50 : Math.round((z + 2) * 10);
+            node.style.opacity = isFront ? "1" : (z < -0.5 ? "0.6" : "0.9");
         });
 
         dots.forEach((d, i) => d.classList.toggle("active", i === activeIdx));

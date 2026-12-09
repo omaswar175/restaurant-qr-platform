@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from django.utils import timezone
 
@@ -49,6 +50,11 @@ class MenuItem(models.Model):
     prep_time_mins = models.PositiveIntegerField(default=15)
     allergens = models.CharField(max_length=120, blank=True, help_text="e.g., Dairy, Nuts, Gluten")
     image_url = models.URLField(blank=True)
+    customizations = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Optional add-ons/portions, e.g. [{"name": "Extra Cheese", "price": 40}]',
+    )
     is_available = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
 
@@ -88,11 +94,17 @@ class OrderItem(models.Model):
     quantity = models.PositiveIntegerField(default=1)
     spice_level = models.CharField(max_length=20, default="Medium")
     portion = models.CharField(max_length=20, default="Regular")
+    selected_customizations = models.JSONField(default=list, blank=True)
     notes = models.CharField(max_length=200, blank=True)
     station_done = models.BooleanField(default=False)
 
     def subtotal(self):
-        return self.menu_item.price * self.quantity
+        addon_total = sum(
+            Decimal(str(opt.get("price", 0)))
+            for opt in (self.selected_customizations or [])
+            if isinstance(opt, dict)
+        )
+        return (self.menu_item.price + addon_total) * self.quantity
 
     def __str__(self):
         return f"{self.quantity}x {self.menu_item.name}"

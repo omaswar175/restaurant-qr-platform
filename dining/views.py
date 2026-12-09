@@ -29,6 +29,40 @@ def broadcast_live(payload):
     )
 
 
+def parse_customizations_input(raw_value):
+    """Accept JSON list or shorthand like 'Half:160, Full:280, Extra Cheese:40'."""
+    if not raw_value:
+        return []
+    raw_value = raw_value.strip()
+    if raw_value.startswith("["):
+        try:
+            parsed = json.loads(raw_value)
+            if isinstance(parsed, list):
+                return [
+                    {"name": str(item.get("name", "")).strip(), "price": float(item.get("price", 0))}
+                    for item in parsed
+                    if isinstance(item, dict) and str(item.get("name", "")).strip()
+                ]
+        except (ValueError, TypeError):
+            return []
+
+    options = []
+    for part in raw_value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if ":" in part:
+            opt_name, opt_price = part.split(":", 1)
+            try:
+                price_val = float(opt_price.strip())
+            except ValueError:
+                price_val = 0.0
+            options.append({"name": opt_name.strip(), "price": price_val})
+        else:
+            options.append({"name": part, "price": 0.0})
+    return options
+
+
 def calculate_distance_meters(lat1, lon1, lat2, lon2):
     R = 6371000  # Earth radius in meters
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
@@ -66,6 +100,11 @@ def base_context():
 
 
 def customer_waitlist(request):
+    # Allow explicit reset when starting a new visit
+    if request.GET.get("new") == "1":
+        request.session.pop("waitlist_ticket_id", None)
+        return redirect("customer_waitlist")
+
     entry = None
     entry_id = request.GET.get("ticket") or request.session.get("waitlist_ticket_id")
 
@@ -89,7 +128,17 @@ def customer_waitlist(request):
             return redirect(f"/waitlist/?ticket={entry.id}")
 
     if entry_id:
-        entry = WaitlistEntry.objects.filter(id=entry_id).first()
+        candidate = WaitlistEntry.objects.select_related("assigned_table").filter(id=entry_id).first()
+        if candidate:
+            # Clear stale session ticket if cancelled or if the seated table has already been freed
+            if candidate.status == "CANCELLED":
+                request.session.pop("waitlist_ticket_id", None)
+            elif candidate.status == "SEATED" and (
+                not candidate.assigned_table or candidate.assigned_table.status == "AVAILABLE"
+            ):
+                request.session.pop("waitlist_ticket_id", None)
+            else:
+                entry = candidate
 
     waiting_list = list(WaitlistEntry.objects.filter(status="WAITING"))
     queue_position = None
@@ -288,17 +337,26 @@ def api_place_order(request, table_slug):
         menu_item = get_object_or_404(MenuItem, id=entry["id"])
         qty = int(entry.get("qty", 1))
         spice = entry.get("spice", "Medium")
-        OrderItem.objects.create(
+        portion = entry.get("portion", "Regular")
+        selected_customs = entry.get("customizations") or []
+        if not isinstance(selected_customs, list):
+            selected_customs = []
+
+        order_item = OrderItem.objects.create(
             order=order,
             menu_item=menu_item,
             quantity=qty,
             spice_level=spice,
+            portion=portion,
+            selected_customizations=selected_customs,
         )
-        total += menu_item.price * qty
+        total += order_item.subtotal()
         serialized_items.append({
             "name": menu_item.name,
             "qty": qty,
             "spice": spice,
+            "portion": portion,
+            "customizations": selected_customs,
             "station": menu_item.station,
         })
 
@@ -441,6 +499,7 @@ def api_complete_payment(request, table_slug):
 
     table.status = "AVAILABLE"
     table.save(update_fields=["status"])
+    request.session.pop("waitlist_ticket_id", None)
 
     next_family = get_best_waitlist_match(table)
     broadcast_live({
@@ -491,6 +550,7 @@ def manager_dashboard(request):
             description = request.POST.get("description", "").strip()
             allergens = request.POST.get("allergens", "").strip()
             image_url = request.POST.get("image_url", "").strip()
+            customizations = parse_customizations_input(request.POST.get("customizations", ""))
             is_veg = request.POST.get("is_veg") == "on"
             is_featured = request.POST.get("is_featured") == "on"
             if name:
@@ -503,6 +563,7 @@ def manager_dashboard(request):
                     description=description,
                     allergens=allergens,
                     image_url=image_url,
+                    customizations=customizations,
                     is_veg=is_veg,
                     is_featured=is_featured,
                     is_available=True,
