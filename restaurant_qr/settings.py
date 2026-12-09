@@ -89,17 +89,20 @@ else:
         }
     }
 
-# Local SQLite in VS Code when DATABASE_URL is empty/unset; switches to PostgreSQL (Railway/Supabase/Render) when set
+# Local SQLite in VS Code when DATABASE_URL is empty/unset; switches to Supabase PostgreSQL when set
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if DATABASE_URL:
     use_ssl = ".internal" not in DATABASE_URL and "localhost" not in DATABASE_URL
+    is_pooler = ":6543" in DATABASE_URL
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL,
-            conn_max_age=600,
+            conn_max_age=0 if is_pooler else 600,
             ssl_require=use_ssl,
         )
     }
+    if is_pooler:
+        DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 else:
     DATABASES = {
         "default": {
