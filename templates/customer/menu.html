@@ -590,7 +590,10 @@
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div>
             <h3 style="margin:0; font-size:1.1rem;" id="loungeHeaderTitle">🎮 Table {{ table.number }} Play Hub</h3>
-            <small style="color:#94a3b8;">Room Code: <strong style="color:#fde68a;">#T{{ table.number }}</strong> • Multi-Phone Sync</small>
+            <small style="color:#94a3b8;">
+                Room Code: <strong style="color:#fde68a;">#T{{ table.number }}</strong> •
+                <span id="roomSyncStatus" style="color:#fbbf24; font-weight:700;">🟡 Connecting...</span>
+            </small>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" id="langToggleBtn" onclick="toggleLoungeLang()" style="background:#1e293b; color:#fde68a; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-weight:800; font-size:0.8rem; cursor:pointer;">
@@ -628,10 +631,10 @@
 
     <!-- 4 GAME TABS (GRID, TRIVIA, CHARADES, FAMILY POLL) -->
     <div class="game-tabs">
-        <button type="button" class="g-tab active" onclick="switchGameTab('ttt', this)">⭕❌ Grid</button>
-        <button type="button" class="g-tab" onclick="switchGameTab('trivia', this)">🎬 Trivia</button>
-        <button type="button" class="g-tab" onclick="switchGameTab('charades', this)">🎭 Charades</button>
-        <button type="button" class="g-tab" onclick="switchGameTab('polls', this)">🗳️ Family Poll</button>
+        <button type="button" class="g-tab active" data-tab="ttt" onclick="switchGameTab('ttt', this, true)">⭕❌ Grid</button>
+        <button type="button" class="g-tab" data-tab="trivia" onclick="switchGameTab('trivia', this, true)">🎬 Trivia</button>
+        <button type="button" class="g-tab" data-tab="charades" onclick="switchGameTab('charades', this, true)">🎭 Charades</button>
+        <button type="button" class="g-tab" data-tab="polls" onclick="switchGameTab('polls', this, true)">🗳️ Family Poll</button>
     </div>
 
     <!-- 1. GRID (TIC-TAC-TOE — LIVE MULTI-PHONE SYNC OR VS CHEF BOT) -->
@@ -656,10 +659,10 @@
     <div id="game-trivia" class="game-pane" style="display:none;">
         <div class="mg-card">
             <div class="era-pills" id="eraPills">
-                <button type="button" class="era-pill active" onclick="setTriviaEra('ALL', this)">🌟 All Eras</button>
-                <button type="button" class="era-pill" onclick="setTriviaEra('70S', this)">📻 70s/80s Seniors</button>
-                <button type="button" class="era-pill" onclick="setTriviaEra('90S', this)">📼 90s/2000s Parents</button>
-                <button type="button" class="era-pill" onclick="setTriviaEra('GENZ', this)">⚡ Gen Z Pop</button>
+                <button type="button" class="era-pill active" data-era="ALL" onclick="setTriviaEra('ALL', this, true)">🌟 All Eras</button>
+                <button type="button" class="era-pill" data-era="70S" onclick="setTriviaEra('70S', this, true)">📻 70s/80s Seniors</button>
+                <button type="button" class="era-pill" data-era="90S" onclick="setTriviaEra('90S', this, true)">📼 90s/2000s Parents</button>
+                <button type="button" class="era-pill" data-era="GENZ" onclick="setTriviaEra('GENZ', this, true)">⚡ Gen Z Pop</button>
             </div>
             <div id="triviaEraTag" style="font-size:0.78rem; color:#38bdf8; font-weight:800; text-transform:uppercase;">ALL ERAS</div>
             <div id="triviaQuestionText" style="font-size:1.08rem; font-weight:800; margin:6px 0 10px; line-height:1.4;"></div>
@@ -678,7 +681,7 @@
     <div id="game-charades" class="game-pane" style="display:none;">
         <div class="mg-card">
             <div style="display:flex; gap:6px; margin-bottom:8px;">
-                <select id="charadesCategory" onchange="nextCharadesCard(true)" style="flex:1; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:9px; padding:9px; font-weight:700;">
+                <select id="charadesCategory" onchange="nextCharadesCard(true, true)" style="flex:1; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:9px; padding:9px; font-weight:700;">
                     <option value="FOOD">🍛 Indian Street Food & Dishes</option>
                     <option value="MOVIES">🎬 Classic Bollywood Dialogues & Films</option>
                     <option value="PLACES">🕌 Famous Landmarks & Festivals</option>
@@ -905,9 +908,18 @@ window.filterMenu = function (category, btn) {
 // =========================================================
 // MULTI-GENERATIONAL TABLE PLAY HUB (ALL AGES + MULTI-PHONE)
 // =========================================================
-const TABLE_NUM = "{{ table.number }}";
+const TABLE_NUM = "{{ table.number }}".trim();
+const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
 const CLIENT_DEVICE_ID = "dev_" + Math.random().toString(36).slice(2, 10);
 let loungeLang = "EN";
+let activeGameTab = "ttt";
+
+function isSameTableRoom(data) {
+    const incomingTable = String(data.table || "").trim();
+    const incomingSlug = String(data.tableSlug || "").trim().toLowerCase();
+    return (incomingTable !== "" && incomingTable === TABLE_NUM) ||
+           (incomingSlug !== "" && incomingSlug === TABLE_SLUG);
+}
 
 function getPlayerName() {
     const raw = (document.getElementById("playerNameInput")?.value || "").trim();
@@ -916,16 +928,6 @@ function getPlayerName() {
         return raw;
     }
     return localStorage.getItem("table_player_name") || "Family Guest";
-}
-
-function sendTableGameEvent(payload) {
-    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
-        custSocket.send(JSON.stringify({
-            ...payload,
-            table: TABLE_NUM,
-            senderId: CLIENT_DEVICE_ID
-        }));
-    }
 }
 
 function copyTableRoomLink() {
@@ -952,17 +954,23 @@ function openGameLounge() {
     renderTTT();
     updateTTTStatusText();
     renderTriviaQuestion();
-    nextCharadesCard(false);
+    nextCharadesCard(false, false);
     renderFamilyPoll();
     document.getElementById("gameModal").showModal();
-    sendTableGameEvent({ event: "GAME_TTT_SYNC_REQ" });
+    sendTableGameEvent({ event: "GAME_SYNC_REQ" });
 }
 
-function switchGameTab(tabId, btn) {
+function switchGameTab(tabId, btn, broadcast = false) {
+    activeGameTab = tabId;
     document.querySelectorAll(".game-pane").forEach(p => p.style.display = "none");
     document.querySelectorAll(".g-tab").forEach(b => b.classList.remove("active"));
-    document.getElementById(`game-${tabId}`).style.display = "block";
-    btn.classList.add("active");
+    const pane = document.getElementById(`game-${tabId}`);
+    if (pane) pane.style.display = "block";
+    const targetBtn = btn || document.querySelector(`.g-tab[data-tab="${tabId}"]`);
+    if (targetBtn) targetBtn.classList.add("active");
+    if (broadcast) {
+        sendTableGameEvent({ event: "GAME_TAB_SWITCH", tab: tabId });
+    }
 }
 
 // --- 1. GRID (TIC-TAC-TOE — REAL-TIME MULTI-PHONE 2P & VS CHEF BOT) ---
@@ -1176,12 +1184,16 @@ function getFilteredTrivia() {
         : triviaQuestions.filter(item => item.era === selectedEra);
 }
 
-function setTriviaEra(era, btn) {
+function setTriviaEra(era, btn, broadcast = false) {
     selectedEra = era;
     currentTriviaIdx = 0;
     document.querySelectorAll(".era-pill").forEach(p => p.classList.remove("active"));
-    btn.classList.add("active");
+    const pill = btn || document.querySelector(`.era-pill[data-era="${era}"]`);
+    if (pill) pill.classList.add("active");
     renderTriviaQuestion();
+    if (broadcast) {
+        sendTableGameEvent({ event: "GAME_TRIVIA_NEXT", era: selectedEra, idx: currentTriviaIdx });
+    }
 }
 
 function renderTriviaQuestion() {
@@ -1267,13 +1279,21 @@ const charadesBank = {
 let charadesIdx = 0;
 let charadesPoints = 0;
 
-function nextCharadesCard(resetIdx) {
+function nextCharadesCard(resetIdx, broadcast = true) {
     const cat = document.getElementById("charadesCategory").value;
     const list = charadesBank[cat] || charadesBank.FOOD;
     if (resetIdx) charadesIdx = 0;
     const word = list[charadesIdx % list.length];
     document.getElementById("charadesWord").textContent = word;
-    sendTableGameEvent({ event: "GAME_CHARADES", word });
+    if (broadcast) {
+        sendTableGameEvent({
+            event: "GAME_CHARADES",
+            cat,
+            idx: charadesIdx,
+            word,
+            score: charadesPoints
+        });
+    }
 }
 
 function scoreCharades(guessedRight) {
@@ -1284,7 +1304,7 @@ function scoreCharades(guessedRight) {
         document.getElementById("charadesScore").textContent = charadesPoints;
     }
     charadesIdx = (charadesIdx + 1) % list.length;
-    nextCharadesCard(false);
+    nextCharadesCard(false, true);
 }
 
 // --- 4. FAMILY POLLS ("WHO IN THE FAMILY?") ---
@@ -1347,7 +1367,10 @@ function addCustomPollChoice() {
     const name = input.value.trim();
     if (!name) return;
     const poll = familyPolls[pollIdx % familyPolls.length];
-    if (!poll.choices.includes(name)) poll.choices.push(name);
+    if (!poll.choices.includes(name)) {
+        poll.choices.push(name);
+        sendTableGameEvent({ event: "GAME_POLL_ADD_CHOICE", pollIdx, name });
+    }
     input.value = "";
     renderFamilyPoll();
 }
@@ -1379,74 +1402,228 @@ if (new URLSearchParams(window.location.search).get("play") === "1") {
     });
 }
 
-// Listen for live KDS updates & Table Multiplayer Game events over WebSocket
+// =========================================================
+// AUTO-RECONNECTING MULTI-PHONE WEBSOCKET + MESSAGE QUEUE
+// =========================================================
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
-const custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
-custSocket.onmessage = (e) => {
-    const data = JSON.parse(e.data);
-    if (String(data.table) !== TABLE_NUM) return;
+let custSocket = null;
+let outboundQueue = [];
 
-    if (data.event === "ORDER_STATUS") {
-        const modal = document.getElementById("gameModal");
-        if (modal && modal.open && (data.status === "READY" || data.status === "SERVED")) {
-            document.getElementById("stepPreparing").className = "p-step done";
-            document.getElementById("stepPlating").className = "p-step done";
-            document.getElementById("loungeEtaBadge").textContent = "Food Ready!";
-            document.getElementById("foodArrivalBanner").style.display = "block";
-            setTimeout(() => window.location.reload(), 3200);
-        } else {
-            window.location.reload();
+function setRoomSyncBadge(connected) {
+    const badge = document.getElementById("roomSyncStatus");
+    if (!badge) return;
+    if (connected) {
+        badge.style.color = "#34d399";
+        badge.textContent = "🟢 Live Sync Connected";
+    } else {
+        badge.style.color = "#fbbf24";
+        badge.textContent = "🟡 Reconnecting...";
+    }
+}
+
+function sendTableGameEvent(payload) {
+    const packet = JSON.stringify({
+        ...payload,
+        table: TABLE_NUM,
+        tableSlug: TABLE_SLUG,
+        senderId: CLIENT_DEVICE_ID
+    });
+    if (custSocket && custSocket.readyState === WebSocket.OPEN) {
+        custSocket.send(packet);
+    } else {
+        outboundQueue.push(packet);
+    }
+}
+
+function buildFullGameState() {
+    const poll = familyPolls[pollIdx % familyPolls.length];
+    return {
+        event: "GAME_FULL_STATE",
+        activeTab: activeGameTab,
+        ttt: {
+            mode: document.getElementById("tttMode")?.value || "2p",
+            cells: tttCells,
+            turn: tttTurn,
+            over: tttOver,
+            players: tttPlayers
+        },
+        trivia: {
+            era: selectedEra,
+            idx: currentTriviaIdx,
+            scores: tableScores
+        },
+        charades: {
+            cat: document.getElementById("charadesCategory")?.value || "FOOD",
+            idx: charadesIdx,
+            word: document.getElementById("charadesWord")?.textContent || "",
+            score: charadesPoints
+        },
+        polls: {
+            pollIdx,
+            votes: pollVotes,
+            choices: poll.choices
         }
-    } else if (data.event === "GAME_TTT_MOVE") {
-        document.getElementById("tttMode").value = "2p";
-        tttCells = data.cells;
-        tttTurn = data.turn;
-        tttPlayers = data.players || tttPlayers;
-        if (!myTTTSymbol && tttPlayers.X && data.senderId !== CLIENT_DEVICE_ID) {
+    };
+}
+
+function applyFullGameState(state) {
+    if (state.activeTab && state.activeTab !== activeGameTab) {
+        switchGameTab(state.activeTab, null, false);
+    }
+    if (state.ttt) {
+        document.getElementById("tttMode").value = state.ttt.mode || "2p";
+        tttCells = state.ttt.cells || tttCells;
+        tttTurn = state.ttt.turn || tttTurn;
+        tttOver = Boolean(state.ttt.over);
+        tttPlayers = state.ttt.players || tttPlayers;
+        if (!myTTTSymbol && tttPlayers.X && !tttPlayers.O) {
             myTTTSymbol = "O";
             tttPlayers.O = getPlayerName();
         }
         renderTTT();
-        if (!handleTTTWinState()) {
-            updateTTTStatusText();
-        }
-    } else if (data.event === "GAME_TTT_RESET") {
-        tttCells = Array(9).fill("");
-        tttTurn = "X";
-        tttOver = false;
-        myTTTSymbol = null;
-        tttPlayers = { X: null, O: null };
-        renderTTT();
-        updateTTTStatusText();
-    } else if (data.event === "GAME_TTT_MODE") {
-        document.getElementById("tttMode").value = data.mode;
-        resetTTT(false);
-    } else if (data.event === "GAME_TTT_SYNC_REQ" && data.senderId !== CLIENT_DEVICE_ID) {
-        if (tttCells.some(c => c !== "")) {
-            sendTableGameEvent({
-                event: "GAME_TTT_MOVE",
-                cells: tttCells,
-                turn: tttTurn,
-                players: tttPlayers
-            });
-        }
-    } else if (data.event === "GAME_TRIVIA_SCORE") {
-        tableScores[data.player] = data.score;
-        renderLeaderboard();
-    } else if (data.event === "GAME_TRIVIA_NEXT") {
-        selectedEra = data.era;
-        currentTriviaIdx = data.idx;
+        if (!handleTTTWinState()) updateTTTStatusText();
+    }
+    if (state.trivia) {
+        selectedEra = state.trivia.era || "ALL";
+        currentTriviaIdx = state.trivia.idx || 0;
+        tableScores = { ...tableScores, ...(state.trivia.scores || {}) };
+        document.querySelectorAll(".era-pill").forEach(p => {
+            p.classList.toggle("active", p.dataset.era === selectedEra);
+        });
         renderTriviaQuestion();
-    } else if (data.event === "GAME_CHARADES") {
-        document.getElementById("charadesWord").textContent = data.word;
-    } else if (data.event === "GAME_POLL_VOTE" && data.pollIdx === pollIdx && data.senderId !== CLIENT_DEVICE_ID) {
-        pollVotes[data.choice] = (pollVotes[data.choice] || 0) + 1;
-        renderFamilyPoll();
-    } else if (data.event === "GAME_POLL_NEXT") {
-        pollIdx = data.pollIdx;
-        pollVotes = {};
+        renderLeaderboard();
+    }
+    if (state.charades) {
+        document.getElementById("charadesCategory").value = state.charades.cat || "FOOD";
+        charadesIdx = state.charades.idx || 0;
+        charadesPoints = state.charades.score || 0;
+        document.getElementById("charadesScore").textContent = charadesPoints;
+        if (state.charades.word) {
+            document.getElementById("charadesWord").textContent = state.charades.word;
+        }
+    }
+    if (state.polls) {
+        pollIdx = state.polls.pollIdx || 0;
+        pollVotes = state.polls.votes || {};
+        if (Array.isArray(state.polls.choices)) {
+            familyPolls[pollIdx % familyPolls.length].choices = state.polls.choices;
+        }
         renderFamilyPoll();
     }
-};
+}
+
+function connectCustomerWebSocket() {
+    custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+
+    custSocket.onopen = () => {
+        setRoomSyncBadge(true);
+        while (outboundQueue.length > 0 && custSocket.readyState === WebSocket.OPEN) {
+            custSocket.send(outboundQueue.shift());
+        }
+        sendTableGameEvent({ event: "GAME_SYNC_REQ" });
+    };
+
+    custSocket.onmessage = (e) => {
+        let data;
+        try {
+            data = JSON.parse(e.data);
+        } catch (err) {
+            return;
+        }
+        if (!isSameTableRoom(data)) return;
+
+        if (data.event === "ORDER_STATUS") {
+            const modal = document.getElementById("gameModal");
+            if (modal && modal.open && (data.status === "READY" || data.status === "SERVED")) {
+                document.getElementById("stepPreparing").className = "p-step done";
+                document.getElementById("stepPlating").className = "p-step done";
+                document.getElementById("loungeEtaBadge").textContent = "Food Ready!";
+                document.getElementById("foodArrivalBanner").style.display = "block";
+                setTimeout(() => window.location.reload(), 3200);
+            } else {
+                window.location.reload();
+            }
+            return;
+        }
+
+        if (data.senderId === CLIENT_DEVICE_ID) return;
+
+        if (data.event === "GAME_SYNC_REQ") {
+            sendTableGameEvent(buildFullGameState());
+        } else if (data.event === "GAME_FULL_STATE") {
+            applyFullGameState(data);
+        } else if (data.event === "GAME_TAB_SWITCH") {
+            switchGameTab(data.tab, null, false);
+        } else if (data.event === "GAME_TTT_MOVE") {
+            document.getElementById("tttMode").value = "2p";
+            tttCells = data.cells;
+            tttTurn = data.turn;
+            tttPlayers = data.players || tttPlayers;
+            if (!myTTTSymbol && tttPlayers.X) {
+                myTTTSymbol = "O";
+                tttPlayers.O = getPlayerName();
+            }
+            renderTTT();
+            if (!handleTTTWinState()) {
+                updateTTTStatusText();
+            }
+        } else if (data.event === "GAME_TTT_RESET") {
+            tttCells = Array(9).fill("");
+            tttTurn = "X";
+            tttOver = false;
+            myTTTSymbol = null;
+            tttPlayers = { X: null, O: null };
+            renderTTT();
+            updateTTTStatusText();
+        } else if (data.event === "GAME_TTT_MODE") {
+            document.getElementById("tttMode").value = data.mode;
+            resetTTT(false);
+        } else if (data.event === "GAME_TRIVIA_SCORE") {
+            tableScores[data.player] = data.score;
+            renderLeaderboard();
+        } else if (data.event === "GAME_TRIVIA_NEXT") {
+            setTriviaEra(data.era || "ALL", null, false);
+            currentTriviaIdx = data.idx || 0;
+            renderTriviaQuestion();
+        } else if (data.event === "GAME_CHARADES") {
+            if (data.cat) document.getElementById("charadesCategory").value = data.cat;
+            if (typeof data.idx === "number") charadesIdx = data.idx;
+            if (typeof data.score === "number") {
+                charadesPoints = data.score;
+                document.getElementById("charadesScore").textContent = charadesPoints;
+            }
+            document.getElementById("charadesWord").textContent = data.word;
+        } else if (data.event === "GAME_POLL_VOTE" && data.pollIdx === pollIdx) {
+            pollVotes[data.choice] = (pollVotes[data.choice] || 0) + 1;
+            renderFamilyPoll();
+        } else if (data.event === "GAME_POLL_ADD_CHOICE" && data.pollIdx === pollIdx) {
+            const poll = familyPolls[pollIdx % familyPolls.length];
+            if (data.name && !poll.choices.includes(data.name)) {
+                poll.choices.push(data.name);
+                renderFamilyPoll();
+            }
+        } else if (data.event === "GAME_POLL_NEXT") {
+            pollIdx = data.pollIdx;
+            pollVotes = {};
+            renderFamilyPoll();
+        }
+    };
+
+    custSocket.onclose = () => {
+        setRoomSyncBadge(false);
+        setTimeout(connectCustomerWebSocket, 1500);
+    };
+
+    custSocket.onerror = () => {
+        custSocket.close();
+    };
+}
+connectCustomerWebSocket();
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && (!custSocket || custSocket.readyState !== WebSocket.OPEN)) {
+        connectCustomerWebSocket();
+    }
+});
 </script>
 {% endblock %}
