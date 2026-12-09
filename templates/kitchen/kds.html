@@ -475,6 +475,14 @@ function selectEta(orderId, mins, btn) {
     btn.classList.add("active");
 }
 
+function updateTicketCountPill() {
+    const count = document.querySelectorAll(".ticket[id^='ticket-']").length;
+    const pill = document.querySelector(".kds-live-pill");
+    if (pill) {
+        pill.textContent = `● ${count} Active Ticket${count === 1 ? "" : "s"}`;
+    }
+}
+
 async function startCooking(orderId) {
     const mins = selectedEtas[orderId] || 15;
     await fetch(`/api/order/${orderId}/status/`, {
@@ -482,7 +490,7 @@ async function startCooking(orderId) {
         headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
         body: JSON.stringify({ status: "PREPARING", estimated_mins: mins })
     });
-    window.location.reload();
+    syncKdsTickets(false);
 }
 
 async function markReady(orderId) {
@@ -492,6 +500,9 @@ async function markReady(orderId) {
         body: JSON.stringify({ status: "READY" })
     });
     document.getElementById(`ticket-${orderId}`)?.remove();
+    lastKnownOrderIds.delete(String(orderId));
+    updateTicketCountPill();
+    syncKdsTickets(false);
 }
 
 setInterval(() => {
@@ -511,14 +522,52 @@ let lastKnownOrderIds = new Set(
     Array.from(document.querySelectorAll(".ticket[id^='ticket-']"))
          .map(el => el.id.replace("ticket-", ""))
 );
-let isAnnouncing = false;
+let isSyncing = false;
 
-function handleIncomingOrder(tableNum, items) {
-    if (isAnnouncing) return;
-    isAnnouncing = true;
-    announceNewOrder(tableNum, items, () => {
-        window.location.reload();
-    });
+async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
+    if (isSyncing) return;
+    isSyncing = true;
+    try {
+        const res = await fetch(window.location.href, { cache: "no-store" });
+        if (!res.ok) return;
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const freshGrid = doc.getElementById("kdsGrid");
+        const currentGrid = document.getElementById("kdsGrid");
+        if (!freshGrid || !currentGrid) return;
+
+        const freshTickets = Array.from(freshGrid.querySelectorAll(".ticket[id^='ticket-']"));
+        const newTickets = freshTickets.filter(el => !lastKnownOrderIds.has(el.id.replace("ticket-", "")));
+
+        // Update grid HTML in place WITHOUT reloading the page (preserves unlocked audio!)
+        currentGrid.innerHTML = freshGrid.innerHTML;
+        lastKnownOrderIds = new Set(freshTickets.map(el => el.id.replace("ticket-", "")));
+        updateTicketCountPill();
+
+        if (newTickets.length > 0) {
+            const firstNew = newTickets[0];
+            const titleText = firstNew.querySelector(".ticket-table-title")?.textContent || "";
+            const tableMatch = titleText.match(/Table\s+([^\s•]+)/i);
+            const tableNum = tableMatch ? tableMatch[1] : (wsFallbackData?.table || "");
+            const parsedItems = Array.from(firstNew.querySelectorAll(".ticket-item-row")).map(row => {
+                const strongText = row.querySelector("strong")?.textContent || "";
+                const m = strongText.match(/^(\d+)×\s*(.+)$/);
+                const spice = (row.querySelector(".spice-tag")?.textContent || "").replace(/[()]/g, "").trim();
+                return {
+                    qty: m ? parseInt(m[1], 10) : 1,
+                    name: m ? m[2].trim() : strongText.trim(),
+                    spice
+                };
+            });
+            announceNewOrder(tableNum, parsedItems.length ? parsedItems : (wsFallbackData?.items || []));
+        } else if (triggerVoice && wsFallbackData) {
+            announceNewOrder(wsFallbackData.table || "", wsFallbackData.items || []);
+        }
+    } catch (e) {
+        console.warn("KDS sync error:", e);
+    } finally {
+        isSyncing = false;
+    }
 }
 
 function connectKdsWebSocket() {
@@ -529,7 +578,10 @@ function connectKdsWebSocket() {
             const data = JSON.parse(e.data);
             const evt = data.event || data.type;
             if (evt === "NEW_ORDER") {
-                handleIncomingOrder(data.table || data.table_number || "", data.items || []);
+                syncKdsTickets(true, {
+                    table: data.table || data.table_number || "",
+                    items: data.items || []
+                });
             }
         } catch (err) {
             console.warn("KDS WS parse error:", err);
@@ -546,36 +598,9 @@ function connectKdsWebSocket() {
 }
 connectKdsWebSocket();
 
-// Fallback silent sync every 4 seconds: detects any new ticket without manual refresh & rings voice alert
-setInterval(async () => {
-    if (isAnnouncing) return;
-    try {
-        const res = await fetch(window.location.href, { cache: "no-store" });
-        if (!res.ok) return;
-        const html = await res.text();
-        const doc = new DOMParser().parseFromString(html, "text/html");
-        const freshTickets = Array.from(doc.querySelectorAll(".ticket[id^='ticket-']"));
-
-        const newTicket = freshTickets.find(el => !lastKnownOrderIds.has(el.id.replace("ticket-", "")));
-        if (newTicket) {
-            const titleText = newTicket.querySelector(".ticket-table-title")?.textContent || "";
-            const tableMatch = titleText.match(/Table\s+([^\s•]+)/i);
-            const tableNum = tableMatch ? tableMatch[1] : "";
-            const parsedItems = Array.from(newTicket.querySelectorAll(".ticket-item-row")).map(row => {
-                const strongText = row.querySelector("strong")?.textContent || "";
-                const m = strongText.match(/^(\d+)×\s*(.+)$/);
-                const spice = (row.querySelector(".spice-tag")?.textContent || "").replace(/[()]/g, "").trim();
-                return {
-                    qty: m ? parseInt(m[1], 10) : 1,
-                    name: m ? m[2].trim() : strongText.trim(),
-                    spice
-                };
-            });
-            handleIncomingOrder(tableNum, parsedItems);
-        } else if (freshTickets.length !== lastKnownOrderIds.size) {
-            window.location.reload();
-        }
-    } catch (e) {}
-}, 4000);
+// Silent background sync every 3 seconds without reloading the page
+setInterval(() => {
+    syncKdsTickets(false);
+}, 3000);
 </script>
 {% endblock %}
