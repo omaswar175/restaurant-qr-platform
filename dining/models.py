@@ -1,12 +1,4 @@
-from django.contrib import admin
-from .models import BillRecord
-
-
-@admin.register(BillRecord)
-class BillRecordAdmin(admin.ModelAdmin):
-    list_display = ("order_id", "table_no", "total_bill", "payment_method", "bill_date", "bill_time")
-    list_filter = ("bill_date", "payment_method", "table_no")
-    search_fields = ("order_id", "table_no", "items_summary")from decimal import Decimal
+from decimal import Decimal
 from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -159,7 +151,6 @@ class WaitlistEntry(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
-        # Strict First-Come, First-Served by arrival timestamp
         ordering = ["created_at"]
 
     def __str__(self):
