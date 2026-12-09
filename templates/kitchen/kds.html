@@ -506,14 +506,76 @@ setInterval(() => {
 }, 1000);
 
 const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
-const kdsSocket = new WebSocket(`${wsProto}://${window.location.host}/ws/live/`);
-kdsSocket.onmessage = (e) => {
-    const data = JSON.parse(e.data);
-    if (data.event === "NEW_ORDER") {
-        announceNewOrder(data.table, data.items, () => {
+let kdsSocket = null;
+let lastKnownOrderIds = new Set(
+    Array.from(document.querySelectorAll(".ticket[id^='ticket-']"))
+         .map(el => el.id.replace("ticket-", ""))
+);
+let isAnnouncing = false;
+
+function handleIncomingOrder(tableNum, items) {
+    if (isAnnouncing) return;
+    isAnnouncing = true;
+    announceNewOrder(tableNum, items, () => {
+        window.location.reload();
+    });
+}
+
+function connectKdsWebSocket() {
+    kdsSocket = new WebSocket(`${wsProto}://${window.location.host}/ws/live/`);
+
+    kdsSocket.onmessage = (e) => {
+        try {
+            const data = JSON.parse(e.data);
+            const evt = data.event || data.type;
+            if (evt === "NEW_ORDER") {
+                handleIncomingOrder(data.table || data.table_number || "", data.items || []);
+            }
+        } catch (err) {
+            console.warn("KDS WS parse error:", err);
+        }
+    };
+
+    kdsSocket.onclose = () => {
+        setTimeout(connectKdsWebSocket, 2000);
+    };
+
+    kdsSocket.onerror = () => {
+        kdsSocket.close();
+    };
+}
+connectKdsWebSocket();
+
+// Fallback silent sync every 4 seconds: detects any new ticket without manual refresh & rings voice alert
+setInterval(async () => {
+    if (isAnnouncing) return;
+    try {
+        const res = await fetch(window.location.href, { cache: "no-store" });
+        if (!res.ok) return;
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const freshTickets = Array.from(doc.querySelectorAll(".ticket[id^='ticket-']"));
+
+        const newTicket = freshTickets.find(el => !lastKnownOrderIds.has(el.id.replace("ticket-", "")));
+        if (newTicket) {
+            const titleText = newTicket.querySelector(".ticket-table-title")?.textContent || "";
+            const tableMatch = titleText.match(/Table\s+([^\s•]+)/i);
+            const tableNum = tableMatch ? tableMatch[1] : "";
+            const parsedItems = Array.from(newTicket.querySelectorAll(".ticket-item-row")).map(row => {
+                const strongText = row.querySelector("strong")?.textContent || "";
+                const m = strongText.match(/^(\d+)×\s*(.+)$/);
+                const spice = (row.querySelector(".spice-tag")?.textContent || "").replace(/[()]/g, "").trim();
+                return {
+                    qty: m ? parseInt(m[1], 10) : 1,
+                    name: m ? m[2].trim() : strongText.trim(),
+                    spice
+                };
+            });
+            handleIncomingOrder(tableNum, parsedItems);
+        } else if (freshTickets.length !== lastKnownOrderIds.size) {
             window.location.reload();
-        });
-    }
-};
+        }
+    } catch (e) {}
+}, 4000);
 </script>
 {% endblock %}
