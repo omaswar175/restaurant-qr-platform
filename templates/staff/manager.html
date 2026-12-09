@@ -237,10 +237,10 @@
     {% endif %}
 
     <!-- MANAGER-ONLY LIVE KDS & FLOOR OPERATIONS MONITOR -->
-    <div class="mgr-card" style="margin-bottom: 28px;">
+    <div class="mgr-card" id="liveOpsMonitor" style="margin-bottom: 28px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <h2 style="margin:0;">📊 Live KDS & Floor Operations Record</h2>
-            <span style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
+            <span id="mgrSyncBadge" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
         </div>
 
         <div class="kpi-grid">
@@ -469,13 +469,65 @@
 <script>
 (function initManagerLiveSync() {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const mgrSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
-    mgrSocket.onmessage = (e) => {
-        const data = JSON.parse(e.data);
-        if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "ALERT_RESOLVED"].includes(data.event)) {
-            window.location.reload();
+    let mgrSocket = null;
+    let isSyncing = false;
+
+    async function refreshLiveOpsPanel() {
+        if (isSyncing) return;
+        isSyncing = true;
+        try {
+            const res = await fetch(window.location.href, { cache: "no-store" });
+            if (!res.ok) return;
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const freshMonitor = doc.getElementById("liveOpsMonitor");
+            const currentMonitor = document.getElementById("liveOpsMonitor");
+            if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
+                currentMonitor.innerHTML = freshMonitor.innerHTML;
+            }
+        } catch (err) {
+            console.warn("Manager sync error:", err);
+        } finally {
+            isSyncing = false;
         }
-    };
+    }
+
+    function connectManagerWebSocket() {
+        mgrSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+
+        mgrSocket.onopen = () => {
+            const badge = document.getElementById("mgrSyncBadge");
+            if (badge) badge.textContent = "● Live Sync";
+        };
+
+        mgrSocket.onmessage = (e) => {
+            try {
+                const data = JSON.parse(e.data);
+                const evt = data.event || data.type || "";
+                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "ALERT_RESOLVED"].includes(evt)) {
+                    refreshLiveOpsPanel();
+                }
+            } catch (err) {}
+        };
+
+        mgrSocket.onclose = () => {
+            const badge = document.getElementById("mgrSyncBadge");
+            if (badge) badge.textContent = "● Reconnecting...";
+            setTimeout(connectManagerWebSocket, 2000);
+        };
+
+        mgrSocket.onerror = () => {
+            mgrSocket.close();
+        };
+    }
+
+    connectManagerWebSocket();
+
+    // Silent background sync every 3 seconds (also works on mobile browsers)
+    setInterval(refreshLiveOpsPanel, 3000);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") refreshLiveOpsPanel();
+    });
 })();
 </script>
 {% endblock %}

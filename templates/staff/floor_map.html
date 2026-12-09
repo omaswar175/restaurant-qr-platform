@@ -211,7 +211,7 @@
 <div class="dash-container">
     <header class="dash-header">
         <h1>🗺️ Live Floor & Service Monitor</h1>
-        <div class="kpi-bar">
+        <div class="kpi-bar" id="floorKpiBar">
             <span>Total Orders: <strong>{{ total_orders }}</strong></span>
             <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
             <span id="wsStatus" class="status-pill online">● Live Sync</span>
@@ -220,7 +220,7 @@
     </header>
 
     <!-- LIVE CAPACITY & WAIT TIME BAR -->
-    <div class="wait-banner">
+    <div class="wait-banner" id="floorWaitBanner">
         <div class="wait-pills">
             <span class="wait-pill">🟢 Free Tables: <strong>{{ available_tables|length }} / {{ tables|length }}</strong></span>
             <span class="wait-pill">⏳ Waiting Families: <strong style="color:#fbbf24;">{{ waitlist|length }}</strong></span>
@@ -237,7 +237,7 @@
     <div id="matchToast"></div>
 
     <div class="floor-layout">
-        <section class="tables-grid">
+        <section class="tables-grid" id="floorTablesGrid">
             {% for t in tables %}
             <div class="table-tile status-{{ t.status|lower }}" id="table-tile-{{ t.number }}">
                 <h2>T{{ t.number }}</h2>
@@ -252,7 +252,7 @@
         <div class="side-stack">
             <!-- FIRST-COME, FIRST-SERVED WAITING LIST QUEUE -->
             <section class="waitlist-card">
-                <h3>👨‍👩‍👧‍👦 Waiting List — First-Come, First-Served ({{ waitlist|length }})</h3>
+                <h3>👨‍👩‍👧‍👦 Waiting List — First-Come, First-Served (<span id="wlCountLabel">{{ waitlist|length }}</span>)</h3>
 
                 <form method="POST">
                     {% csrf_token %}
@@ -268,7 +268,7 @@
                     <button type="submit" class="btn-wl-add">+ Add Walk-In Family to Queue</button>
                 </form>
 
-                <div style="margin-top: 12px;">
+                <div id="waitlistQueueContainer" style="margin-top: 12px;">
                     {% for entry in waitlist %}
                     <div class="wl-item">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -363,22 +363,91 @@ async function keepFloorAwake() {
 }
 document.addEventListener("DOMContentLoaded", keepFloorAwake);
 
-(function initWaitlistSync() {
+(function initFloorLiveSync() {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const wlSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
-    wlSocket.onmessage = (e) => {
-        const data = JSON.parse(e.data);
-        if (data.event === "WAITLIST_UPDATE") {
-            window.location.reload();
-        } else if (data.event === "TABLE_UPDATE" && data.status === "AVAILABLE") {
-            if (data.suggested_guest) {
-                const toast = document.getElementById("matchToast");
-                toast.style.display = "block";
-                toast.textContent = `✅ Table ${data.table} is now Free! Next in line: ${data.suggested_guest}`;
-            }
-            setTimeout(() => window.location.reload(), 1800);
+    let floorSocket = null;
+    let isSyncing = false;
+
+    function patchBlockIfChanged(doc, id) {
+        const fresh = doc.getElementById(id);
+        const current = document.getElementById(id);
+        if (fresh && current && fresh.innerHTML !== current.innerHTML) {
+            current.innerHTML = fresh.innerHTML;
         }
-    };
+    }
+
+    async function refreshFloorMonitor() {
+        if (isSyncing) return;
+        isSyncing = true;
+        try {
+            const res = await fetch(window.location.href, { cache: "no-store" });
+            if (!res.ok) return;
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, "text/html");
+
+            patchBlockIfChanged(doc, "floorKpiBar");
+            patchBlockIfChanged(doc, "floorWaitBanner");
+            patchBlockIfChanged(doc, "floorTablesGrid");
+            patchBlockIfChanged(doc, "alertsFeed");
+
+            // Update waitlist count & queue only if staff is not actively selecting a seat dropdown
+            const activeTag = document.activeElement?.tagName;
+            if (activeTag !== "SELECT" && activeTag !== "INPUT") {
+                patchBlockIfChanged(doc, "wlCountLabel");
+                patchBlockIfChanged(doc, "waitlistQueueContainer");
+            }
+        } catch (err) {
+            console.warn("Floor sync error:", err);
+        } finally {
+            isSyncing = false;
+        }
+    }
+
+    function connectFloorWebSocket() {
+        floorSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+
+        floorSocket.onopen = () => {
+            const statusEl = document.getElementById("wsStatus");
+            if (statusEl) statusEl.textContent = "● Live Sync";
+        };
+
+        floorSocket.onmessage = (e) => {
+            try {
+                const data = JSON.parse(e.data);
+                const evt = data.event || data.type || "";
+
+                if (evt === "TABLE_UPDATE" && data.status === "AVAILABLE" && data.suggested_guest) {
+                    const toast = document.getElementById("matchToast");
+                    if (toast) {
+                        toast.style.display = "block";
+                        toast.textContent = `✅ Table ${data.table} is now Free! Next in line: ${data.suggested_guest}`;
+                    }
+                }
+
+                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "WAITLIST_UPDATE", "NEW_ALERT", "ALERT_RESOLVED"].includes(evt)) {
+                    refreshFloorMonitor();
+                }
+            } catch (err) {}
+        };
+
+        floorSocket.onclose = () => {
+            const statusEl = document.getElementById("wsStatus");
+            if (statusEl) statusEl.textContent = "● Reconnecting...";
+            setTimeout(connectFloorWebSocket, 2000);
+        };
+
+        floorSocket.onerror = () => {
+            floorSocket.close();
+        };
+    }
+
+    connectFloorWebSocket();
+
+    // Silent background sync every 3 seconds across desktop & mobile
+    setInterval(refreshFloorMonitor, 3000);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") refreshFloorMonitor();
+    });
 })();
 </script>
 {% endblock %}

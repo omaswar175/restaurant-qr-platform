@@ -506,6 +506,7 @@
         </div>
     </header>
 
+    <div id="liveTrackerSlot">
     {% if active_orders %}
     <section class="live-tracker" id="liveTracker">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -536,6 +537,7 @@
         <a href="{% url 'customer_checkout' table.slug %}" class="btn-secondary">View Bill & Pay →</a>
     </section>
     {% endif %}
+    </div>
 
     <nav class="category-tabs">
         <button class="tab active" onclick="filterMenu('ALL', this)">All</button>
@@ -604,7 +606,7 @@
     </div>
 
     <!-- SLIM LIVE KITCHEN PROGRESS BAR -->
-    <div class="lounge-progress">
+    <div class="lounge-progress" id="loungeProgressBox">
         <div style="display:flex; justify-content:space-between; align-items:center;">
             <span id="loungeOrderLabel" style="color:#cbd5e1; font-weight:700;">🍽️ Kitchen Status</span>
             <span id="loungeEtaBadge" style="color:#fbbf24; font-weight:800;">
@@ -1403,6 +1405,48 @@ if (new URLSearchParams(window.location.search).get("play") === "1") {
 }
 
 // =========================================================
+// SILENT LIVE TRACKER SYNC (NO FULL PAGE RELOAD ON PHONE)
+// =========================================================
+let isTrackerSyncing = false;
+async function syncCustomerOrderTracker() {
+    if (isTrackerSyncing) return;
+    isTrackerSyncing = true;
+    try {
+        const res = await fetch(window.location.href, { cache: "no-store" });
+        if (!res.ok) return;
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+
+        const freshSlot = doc.getElementById("liveTrackerSlot");
+        const currentSlot = document.getElementById("liveTrackerSlot");
+        if (freshSlot && currentSlot && freshSlot.innerHTML !== currentSlot.innerHTML) {
+            currentSlot.innerHTML = freshSlot.innerHTML;
+        }
+
+        const freshProgress = doc.getElementById("loungeProgressBox");
+        const currentProgress = document.getElementById("loungeProgressBox");
+        if (freshProgress && currentProgress && freshProgress.innerHTML !== currentProgress.innerHTML) {
+            currentProgress.innerHTML = freshProgress.innerHTML;
+            if (doc.getElementById("stepPlating")?.classList.contains("done")) {
+                const modal = document.getElementById("gameModal");
+                if (modal && modal.open) {
+                    document.getElementById("foodArrivalBanner").style.display = "block";
+                }
+            }
+        }
+    } catch (e) {} finally {
+        isTrackerSyncing = false;
+    }
+}
+
+setInterval(syncCustomerOrderTracker, 3500);
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+        syncCustomerOrderTracker();
+    }
+});
+
+// =========================================================
 // AUTO-RECONNECTING MULTI-PHONE WEBSOCKET + MESSAGE QUEUE
 // =========================================================
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -1532,17 +1576,8 @@ function connectCustomerWebSocket() {
         }
         if (!isSameTableRoom(data)) return;
 
-        if (data.event === "ORDER_STATUS") {
-            const modal = document.getElementById("gameModal");
-            if (modal && modal.open && (data.status === "READY" || data.status === "SERVED")) {
-                document.getElementById("stepPreparing").className = "p-step done";
-                document.getElementById("stepPlating").className = "p-step done";
-                document.getElementById("loungeEtaBadge").textContent = "Food Ready!";
-                document.getElementById("foodArrivalBanner").style.display = "block";
-                setTimeout(() => window.location.reload(), 3200);
-            } else {
-                window.location.reload();
-            }
+        if (data.event === "ORDER_STATUS" || data.event === "NEW_ORDER") {
+            syncCustomerOrderTracker();
             return;
         }
 
