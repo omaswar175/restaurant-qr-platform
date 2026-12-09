@@ -1,5 +1,13 @@
 from django.contrib import admin
-from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert, WaitlistEntry
+from .models import (
+    BillRecord,
+    DiningTable,
+    MenuItem,
+    Order,
+    OrderItem,
+    ServiceAlert,
+    WaitlistEntry,
+)
 
 
 class OrderItemInline(admin.TabularInline):
@@ -55,3 +63,11 @@ class WaitlistEntryAdmin(admin.ModelAdmin):
     list_display = ("guest_name", "party_size", "phone", "status", "assigned_table", "created_at")
     list_filter = ("status",)
     list_editable = ("status",)
+
+
+@admin.register(BillRecord)
+class BillRecordAdmin(admin.ModelAdmin):
+    list_display = ("order_id", "table_no", "total_bill", "payment_method", "bill_date", "bill_time")
+    list_filter = ("bill_date", "payment_method", "table_no")
+    search_fields = ("order_id", "table_no", "items_summary")
+    readonly_fields = ("created_at",)

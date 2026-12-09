@@ -1,5 +1,15 @@
-from decimal import Decimal
+from django.contrib import admin
+from .models import BillRecord
+
+
+@admin.register(BillRecord)
+class BillRecordAdmin(admin.ModelAdmin):
+    list_display = ("order_id", "table_no", "total_bill", "payment_method", "bill_date", "bill_time")
+    list_filter = ("bill_date", "payment_method", "table_no")
+    search_fields = ("order_id", "table_no", "items_summary")from decimal import Decimal
 from django.db import models
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 from django.utils import timezone
 
 
@@ -154,3 +164,55 @@ class WaitlistEntry(models.Model):
 
     def __str__(self):
         return f"{self.guest_name} ({self.party_size} pax)"
+
+
+class BillRecord(models.Model):
+    order_id = models.PositiveIntegerField(unique=True)
+    table_no = models.CharField(max_length=20, db_index=True)
+    items_summary = models.TextField()
+    subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tip_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    total_bill = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    payment_method = models.CharField(max_length=30, default="UPI")
+    split_count = models.PositiveIntegerField(default=1)
+    bill_date = models.DateField(db_index=True)
+    bill_time = models.TimeField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "bill_records"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Bill #{self.order_id} • Table {self.table_no} • ₹{self.total_bill} ({self.bill_date})"
+
+
+@receiver(post_save, sender=Order)
+def archive_paid_bill_record(sender, instance, **kwargs):
+    if instance.status != "PAID":
+        return
+
+    items_list = [
+        f"{item.quantity}x {item.menu_item.name}"
+        for item in instance.items.select_related("menu_item").all()
+    ]
+    items_summary = ", ".join(items_list) if items_list else f"Order #{instance.id}"
+    subtotal = instance.total_amount or Decimal("0.00")
+    tip = instance.tip_amount or Decimal("0.00")
+    total_bill = subtotal + tip
+    now_local = timezone.localtime(timezone.now())
+
+    BillRecord.objects.get_or_create(
+        order_id=instance.id,
+        defaults={
+            "table_no": str(instance.table.number),
+            "items_summary": items_summary,
+            "subtotal_amount": subtotal,
+            "tip_amount": tip,
+            "total_bill": total_bill,
+            "payment_method": instance.payment_method or "UPI",
+            "split_count": instance.split_count or 1,
+            "bill_date": now_local.date(),
+            "bill_time": now_local.time().replace(microsecond=0),
+        },
+    )
