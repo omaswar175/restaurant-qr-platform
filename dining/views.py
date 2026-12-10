@@ -2,23 +2,82 @@ import base64
 import io
 import json
 import math
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import qrcode
 import qrcode.image.svg
 from django.conf import settings
 from django.contrib.auth.decorators import user_passes_test
-from django.shortcuts import render, get_object_or_404, redirect
+from django.core.cache import cache
+from django.db import transaction
+from django.db.models import ProtectedError
 from django.http import JsonResponse
+from django.shortcuts import render, get_object_or_404, redirect
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert, WaitlistEntry
-from django.utils import timezone
-from django.db.models import ProtectedError
 
 
 def is_manager(user):
-    return user.is_active and user.is_superuser
+    return user.is_authenticated and user.is_active and user.is_superuser
+
+
+def is_staff_member(user):
+    return user.is_authenticated and user.is_active and (user.is_staff or user.is_superuser)
+
+
+def staff_api_required(view_func):
+    """Return JSON 403 for unauthenticated API calls instead of HTML redirect."""
+    def _wrapped(request, *args, **kwargs):
+        if not is_staff_member(request.user):
+            return JsonResponse({"error": "Staff authentication required."}, status=403)
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
+def is_rate_limited(request, scope, limit=10, window_secs=60):
+    """Lightweight rate limiter backed by Django cache / Redis."""
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "unknown")
+    key = f"rl:{scope}:{ip}"
+    try:
+        count = cache.get(key, 0)
+        if count >= limit:
+            return True
+        if count == 0:
+            cache.set(key, 1, timeout=window_secs)
+        else:
+            cache.incr(key)
+    except Exception:
+        pass
+    return False
+
+
+def parse_json_body(request):
+    try:
+        data = json.loads(request.body.decode("utf-8") or "{}")
+        return data if isinstance(data, dict) else {}
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+def safe_int(val, default=1, min_val=1, max_val=100):
+    try:
+        parsed = int(val)
+        return max(min_val, min(max_val, parsed))
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_decimal(val, default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=Decimal("100000.00")):
+    try:
+        parsed = Decimal(str(val))
+        if not parsed.is_finite():
+            return default
+        return max(min_val, min(max_val, parsed))
+    except (InvalidOperation, ValueError, TypeError):
+        return default
 
 
 def broadcast_live(payload):
@@ -39,7 +98,10 @@ def parse_customizations_input(raw_value):
             parsed = json.loads(raw_value)
             if isinstance(parsed, list):
                 return [
-                    {"name": str(item.get("name", "")).strip(), "price": float(item.get("price", 0))}
+                    {
+                        "name": str(item.get("name", "")).strip()[:60],
+                        "price": max(0.0, float(item.get("price", 0))),
+                    }
                     for item in parsed
                     if isinstance(item, dict) and str(item.get("name", "")).strip()
                 ]
@@ -54,17 +116,17 @@ def parse_customizations_input(raw_value):
         if ":" in part:
             opt_name, opt_price = part.split(":", 1)
             try:
-                price_val = float(opt_price.strip())
+                price_val = max(0.0, float(opt_price.strip()))
             except ValueError:
                 price_val = 0.0
-            options.append({"name": opt_name.strip(), "price": price_val})
+            options.append({"name": opt_name.strip()[:60], "price": price_val})
         else:
-            options.append({"name": part, "price": 0.0})
+            options.append({"name": part[:60], "price": 0.0})
     return options
 
 
 def calculate_distance_meters(lat1, lon1, lat2, lon2):
-    R = 6371000  # Earth radius in meters
+    R = 6371000
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = math.radians(lat2 - lat1)
     dlambda = math.radians(lon2 - lon1)
@@ -79,7 +141,6 @@ def get_best_waitlist_match(table):
 
 
 def estimate_wait_minutes(tables):
-    """Estimate current wait in minutes from live table statuses."""
     if tables.filter(status="AVAILABLE").exists():
         return 0
     if tables.filter(status="BILL").exists():
@@ -100,18 +161,21 @@ def base_context():
 
 
 def customer_waitlist(request):
-    # Allow explicit reset when starting a new visit
     if request.GET.get("new") == "1":
         request.session.pop("waitlist_ticket_id", None)
         return redirect("customer_waitlist")
 
     entry = None
-    entry_id = request.GET.get("ticket") or request.session.get("waitlist_ticket_id")
+    # Prevent IDOR: only honor ticket IDs stored in this browser's session
+    session_ticket_id = request.session.get("waitlist_ticket_id")
 
     if request.method == "POST":
-        guest_name = request.POST.get("guest_name", "").strip()
-        phone = request.POST.get("phone", "").strip()
-        party_size = int(request.POST.get("party_size") or 2)
+        if is_rate_limited(request, "waitlist_join", limit=5, window_secs=120):
+            return JsonResponse({"error": "Too many waitlist requests. Please wait a minute."}, status=429)
+
+        guest_name = request.POST.get("guest_name", "").strip()[:100]
+        phone = request.POST.get("phone", "").strip()[:20]
+        party_size = safe_int(request.POST.get("party_size"), default=2, min_val=1, max_val=20)
         if guest_name:
             entry = WaitlistEntry.objects.create(
                 guest_name=guest_name,
@@ -125,12 +189,11 @@ def customer_waitlist(request):
                 "guest": entry.guest_name,
                 "party_size": entry.party_size,
             })
-            return redirect(f"/waitlist/?ticket={entry.id}")
+            return redirect("customer_waitlist")
 
-    if entry_id:
-        candidate = WaitlistEntry.objects.select_related("assigned_table").filter(id=entry_id).first()
+    if session_ticket_id:
+        candidate = WaitlistEntry.objects.select_related("assigned_table").filter(id=session_ticket_id).first()
         if candidate:
-            # Clear stale session ticket if cancelled or if the seated table has already been freed
             if candidate.status == "CANCELLED":
                 request.session.pop("waitlist_ticket_id", None)
             elif candidate.status == "SEATED" and (
@@ -195,6 +258,7 @@ def customer_checkout(request, table_slug):
     return render(request, "customer/checkout.html", ctx)
 
 
+@user_passes_test(is_staff_member, login_url="/admin/login/")
 def kitchen_display(request):
     active_orders = Order.objects.filter(status__in=["PENDING", "PREPARING"]).prefetch_related(
         "items__menu_item", "table"
@@ -204,15 +268,16 @@ def kitchen_display(request):
     return render(request, "kitchen/kds.html", ctx)
 
 
+@user_passes_test(is_staff_member, login_url="/admin/login/")
 def staff_floor_map(request):
     if request.method == "POST":
         action = request.POST.get("action")
 
         if action == "add_waitlist":
-            guest_name = request.POST.get("guest_name", "").strip()
-            phone = request.POST.get("phone", "").strip()
-            party_size = int(request.POST.get("party_size") or 4)
-            notes = request.POST.get("notes", "").strip()
+            guest_name = request.POST.get("guest_name", "").strip()[:100]
+            phone = request.POST.get("phone", "").strip()[:20]
+            party_size = safe_int(request.POST.get("party_size"), default=4, min_val=1, max_val=20)
+            notes = request.POST.get("notes", "").strip()[:150]
             if guest_name:
                 entry = WaitlistEntry.objects.create(
                     guest_name=guest_name,
@@ -274,6 +339,7 @@ def staff_floor_map(request):
     return render(request, "staff/floor_map.html", ctx)
 
 
+@user_passes_test(is_staff_member, login_url="/admin/login/")
 def qr_print_sheet(request):
     tables = DiningTable.objects.all()
     qr_cards = []
@@ -305,20 +371,28 @@ def qr_print_sheet(request):
 
 @require_POST
 def api_place_order(request, table_slug):
+    if is_rate_limited(request, f"order:{table_slug}", limit=8, window_secs=60):
+        return JsonResponse({"error": "Too many orders submitted. Please wait a moment."}, status=429)
+
     table = get_object_or_404(DiningTable, slug=table_slug)
-    data = json.loads(request.body)
+    data = parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
     if getattr(settings, "ENFORCE_GEOFENCE", False):
         user_lat = data.get("lat")
         user_lon = data.get("lon")
         if user_lat is None or user_lon is None:
             return JsonResponse({"error": "Location permission is required to place a table order."}, status=403)
-        dist = calculate_distance_meters(
-            settings.RESTAURANT_LAT,
-            settings.RESTAURANT_LON,
-            float(user_lat),
-            float(user_lon),
-        )
+        try:
+            dist = calculate_distance_meters(
+                settings.RESTAURANT_LAT,
+                settings.RESTAURANT_LON,
+                float(user_lat),
+                float(user_lon),
+            )
+        except (ValueError, TypeError):
+            return JsonResponse({"error": "Invalid location coordinates."}, status=400)
         if dist > settings.GEOFENCE_RADIUS_METERS:
             return JsonResponse(
                 {"error": f"You are {int(dist)}m away. Please order from inside the restaurant."},
@@ -326,47 +400,71 @@ def api_place_order(request, table_slug):
             )
 
     items_data = data.get("items", [])
-    if not items_data:
-        return JsonResponse({"error": "Cart is empty"}, status=400)
+    if not isinstance(items_data, list) or not items_data or len(items_data) > 50:
+        return JsonResponse({"error": "Cart is empty or invalid."}, status=400)
 
-    order = Order.objects.create(table=table, status="PENDING")
-    total = Decimal("0.00")
-    serialized_items = []
+    allowed_spices = {"Mild", "Medium", "Spicy"}
 
-    for entry in items_data:
-        menu_item = get_object_or_404(MenuItem, id=entry["id"])
-        qty = int(entry.get("qty", 1))
-        spice = entry.get("spice", "Medium")
-        portion = entry.get("portion", "Regular")
-        selected_customs = entry.get("customizations") or []
-        if not isinstance(selected_customs, list):
-            selected_customs = []
+    with transaction.atomic():
+        order = Order.objects.create(table=table, status="PENDING")
+        total = Decimal("0.00")
+        serialized_items = []
 
-        order_item = OrderItem.objects.create(
-            order=order,
-            menu_item=menu_item,
-            quantity=qty,
-            spice_level=spice,
-            portion=portion,
-            selected_customizations=selected_customs,
-        )
-        total += order_item.subtotal()
-        serialized_items.append({
-            "name": menu_item.name,
-            "qty": qty,
-            "spice": spice,
-            "portion": portion,
-            "customizations": selected_customs,
-            "station": menu_item.station,
-        })
+        for entry in items_data:
+            if not isinstance(entry, dict) or "id" not in entry:
+                continue
+            menu_item = get_object_or_404(MenuItem, id=entry["id"], is_available=True)
+            qty = safe_int(entry.get("qty", 1), default=1, min_val=1, max_val=30)
+            spice = str(entry.get("spice", "Medium"))
+            if spice not in allowed_spices:
+                spice = "Medium"
+            portion = str(entry.get("portion", "Regular"))[:20]
 
-    order.total_amount = total
-    order.save(update_fields=["total_amount"])
+            # SECURITY: Never trust client customization prices — match against MenuItem.customizations on server
+            allowed_addons = {
+                str(opt.get("name", "")).strip(): safe_decimal(opt.get("price", 0))
+                for opt in (menu_item.customizations or [])
+                if isinstance(opt, dict) and str(opt.get("name", "")).strip()
+            }
+            raw_customs = entry.get("customizations") or []
+            validated_customs = []
+            if isinstance(raw_customs, list):
+                for opt in raw_customs[:10]:
+                    opt_name = str(opt.get("name", "")).strip() if isinstance(opt, dict) else str(opt).strip()
+                    if opt_name in allowed_addons:
+                        validated_customs.append({
+                            "name": opt_name,
+                            "price": float(allowed_addons[opt_name]),
+                        })
 
-    # Keep status as ORDERING until kitchen starts cooking or marks ready
-    if table.status not in ("PREPARING", "EATING", "BILL", "HELP"):
-        table.status = "ORDERING"
-        table.save(update_fields=["status"])
+            order_item = OrderItem.objects.create(
+                order=order,
+                menu_item=menu_item,
+                quantity=qty,
+                spice_level=spice,
+                portion=portion,
+                selected_customizations=validated_customs,
+            )
+            total += order_item.subtotal()
+            serialized_items.append({
+                "name": menu_item.name,
+                "qty": qty,
+                "spice": spice,
+                "portion": portion,
+                "customizations": validated_customs,
+                "station": menu_item.station,
+            })
+
+        if total <= Decimal("0.00") or not serialized_items:
+            order.delete()
+            return JsonResponse({"error": "No valid menu items in cart."}, status=400)
+
+        order.total_amount = total
+        order.save(update_fields=["total_amount"])
+
+        if table.status not in ("PREPARING", "EATING", "BILL", "HELP"):
+            table.status = "ORDERING"
+            table.save(update_fields=["status"])
 
     broadcast_live({
         "event": "NEW_ORDER",
@@ -380,9 +478,18 @@ def api_place_order(request, table_slug):
 
 @require_POST
 def api_call_waiter(request, table_slug):
+    if is_rate_limited(request, f"alert:{table_slug}", limit=6, window_secs=60):
+        return JsonResponse({"error": "Alert already sent. Staff will assist you shortly."}, status=429)
+
     table = get_object_or_404(DiningTable, slug=table_slug)
-    data = json.loads(request.body)
-    alert_type = data.get("alert_type", "WAITER")
+    data = parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+
+    valid_types = {choice[0] for choice in ServiceAlert.ALERT_TYPES}
+    alert_type = str(data.get("alert_type", "WAITER")).upper()
+    if alert_type not in valid_types:
+        alert_type = "WAITER"
 
     alert = ServiceAlert.objects.create(table=table, alert_type=alert_type)
     new_status = "BILL" if alert_type == "BILL" else "HELP"
@@ -400,12 +507,19 @@ def api_call_waiter(request, table_slug):
 
 
 @require_POST
+@staff_api_required
 def api_update_order_status(request, order_id):
     order = get_object_or_404(Order, id=order_id)
-    data = json.loads(request.body)
-    new_status = data.get("status", "READY")
-    est_mins = data.get("estimated_mins")
+    data = parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
+    valid_statuses = {choice[0] for choice in Order.STATUS_CHOICES}
+    new_status = str(data.get("status", "READY")).upper()
+    if new_status not in valid_statuses:
+        return JsonResponse({"error": "Invalid order status."}, status=400)
+
+    est_mins = data.get("estimated_mins")
     order.status = new_status
     update_fields = ["status"]
 
@@ -413,12 +527,11 @@ def api_update_order_status(request, order_id):
         order.prep_started_at = timezone.now()
         update_fields.append("prep_started_at")
         if est_mins is not None:
-            order.estimated_mins = int(est_mins)
+            order.estimated_mins = safe_int(est_mins, default=15, min_val=1, max_val=180)
             update_fields.append("estimated_mins")
 
     order.save(update_fields=update_fields)
 
-    # Sync floor map table status with kitchen progress
     table = order.table
     new_table_status = None
     if new_status == "PREPARING" and table.status not in ("BILL", "HELP"):
@@ -448,12 +561,12 @@ def api_update_order_status(request, order_id):
 
 
 @require_POST
+@staff_api_required
 def api_resolve_alert(request, alert_id):
     alert = get_object_or_404(ServiceAlert, id=alert_id)
     alert.is_resolved = True
     alert.save(update_fields=["is_resolved"])
 
-    # Restore table status accurately based on its active orders
     table = alert.table
     active_orders = table.orders.exclude(status="PAID")
     if active_orders.filter(status__in=["READY", "SERVED"]).exists():
@@ -473,6 +586,9 @@ def api_resolve_alert(request, alert_id):
 
 @require_POST
 def api_complete_payment(request, table_slug):
+    if is_rate_limited(request, f"pay:{table_slug}", limit=6, window_secs=60):
+        return JsonResponse({"error": "Too many payment attempts. Please wait."}, status=429)
+
     table = get_object_or_404(DiningTable, slug=table_slug)
     unpaid = table.orders.exclude(status="PAID")
 
@@ -484,21 +600,28 @@ def api_complete_payment(request, table_slug):
             status=400,
         )
 
-    data = json.loads(request.body)
-    tip = Decimal(str(data.get("tip", 0)))
-    split_count = int(data.get("split_count", 1))
-    method = data.get("payment_method", "UPI")
+    data = parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
-    for idx, order in enumerate(unpaid):
-        order.status = "PAID"
-        order.payment_method = method
-        order.split_count = split_count
-        if idx == 0:
-            order.tip_amount = tip
-        order.save()
+    tip = safe_decimal(data.get("tip", 0), default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=Decimal("50000.00"))
+    split_count = safe_int(data.get("split_count", 1), default=1, min_val=1, max_val=20)
+    method = str(data.get("payment_method", "UPI")).upper()
+    if method not in {"UPI", "CARD", "CASH"}:
+        method = "UPI"
 
-    table.status = "AVAILABLE"
-    table.save(update_fields=["status"])
+    with transaction.atomic():
+        for idx, order in enumerate(unpaid):
+            order.status = "PAID"
+            order.payment_method = method
+            order.split_count = split_count
+            if idx == 0:
+                order.tip_amount = tip
+            order.save()
+
+        table.status = "AVAILABLE"
+        table.save(update_fields=["status"])
+
     request.session.pop("waitlist_ticket_id", None)
 
     next_family = get_best_waitlist_match(table)
@@ -511,7 +634,7 @@ def api_complete_payment(request, table_slug):
     return JsonResponse({"ok": True})
 
 
-# --- MANAGER-ONLY ADMIN DASHBOARD (Full KDS/Floor Records, Tables, QRs & Menu) ---
+# --- MANAGER-ONLY ADMIN DASHBOARD ---
 
 @user_passes_test(is_manager, login_url="/admin/login/")
 def manager_dashboard(request):
@@ -522,38 +645,38 @@ def manager_dashboard(request):
         action = request.POST.get("action")
 
         if action == "add_table":
-            number = request.POST.get("number", "").strip()
-            capacity = int(request.POST.get("capacity") or 4)
-            wifi_ssid = request.POST.get("wifi_ssid", "DemoBistro_Guest").strip()
-            wifi_password = request.POST.get("wifi_password", "bistro2026").strip()
-            if number:
-                clean_num = number.upper().lstrip("T")
-                slug = f"t{clean_num.lower()}"
+            raw_num = request.POST.get("number", "").strip().upper().lstrip("T")
+            table_num = safe_int(raw_num, default=0, min_val=1, max_val=999)
+            capacity = safe_int(request.POST.get("capacity"), default=4, min_val=1, max_val=30)
+            wifi_ssid = request.POST.get("wifi_ssid", "DemoBistro_Guest").strip()[:60]
+            wifi_password = request.POST.get("wifi_password", "bistro2026").strip()[:60]
+            if table_num > 0:
+                slug = f"t{table_num}"
                 DiningTable.objects.get_or_create(
                     slug=slug,
                     defaults={
-                        "number": clean_num,
+                        "number": table_num,
                         "capacity": capacity,
                         "wifi_ssid": wifi_ssid,
                         "wifi_password": wifi_password,
                     },
                 )
-                broadcast_live({"event": "TABLE_UPDATE", "table": clean_num, "status": "AVAILABLE"})
-                message = f"Table {clean_num} added with live QR code!"
+                broadcast_live({"event": "TABLE_UPDATE", "table": table_num, "status": "AVAILABLE"})
+                message = f"Table {table_num} added with live QR code!"
 
         elif action == "add_menu":
-            name = request.POST.get("name", "").strip()
+            name = request.POST.get("name", "").strip()[:120]
             category = request.POST.get("category", "MAINS")
             station = request.POST.get("station", "CURRY")
-            price = request.POST.get("price") or 0
-            prep_time = int(request.POST.get("prep_time") or 12)
-            description = request.POST.get("description", "").strip()
-            allergens = request.POST.get("allergens", "").strip()
-            image_url = request.POST.get("image_url", "").strip()
+            price = safe_decimal(request.POST.get("price"), default=Decimal("0.00"), min_val=Decimal("1.00"))
+            prep_time = safe_int(request.POST.get("prep_time"), default=12, min_val=1, max_val=180)
+            description = request.POST.get("description", "").strip()[:500]
+            allergens = request.POST.get("allergens", "").strip()[:120]
+            image_url = request.POST.get("image_url", "").strip()[:300]
             customizations = parse_customizations_input(request.POST.get("customizations", ""))
             is_veg = request.POST.get("is_veg") == "on"
             is_featured = request.POST.get("is_featured") == "on"
-            if name:
+            if name and price > 0:
                 MenuItem.objects.create(
                     name=name,
                     category=category,
@@ -599,12 +722,10 @@ def manager_dashboard(request):
     now = timezone.localtime(timezone.now())
     today_date = now.date()
 
-    # Today's Orders & Paid Revenue
     today_orders_qs = Order.objects.filter(created_at__date=today_date)
     today_paid_qs = today_orders_qs.filter(status="PAID")
     today_revenue = sum((o.total_amount + o.tip_amount for o in today_paid_qs), Decimal("0.00"))
 
-    # Current Month's Orders & Paid Revenue
     month_orders_qs = Order.objects.filter(
         created_at__year=today_date.year,
         created_at__month=today_date.month,
@@ -612,7 +733,6 @@ def manager_dashboard(request):
     month_paid_qs = month_orders_qs.filter(status="PAID")
     month_revenue = sum((o.total_amount + o.tip_amount for o in month_paid_qs), Decimal("0.00"))
 
-    # All-Time Totals
     paid_orders = Order.objects.filter(status="PAID")
     total_revenue = sum((o.total_amount + o.tip_amount for o in paid_orders), Decimal("0.00"))
 
