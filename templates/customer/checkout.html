@@ -189,7 +189,7 @@
 {% block extra_js %}
 <script src="{% static 'js/cart.js' %}?v=4"></script>
 <script>
-    const RESTAURANT_UPI_ID = "restaurant@upi";
+    const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
     let currentTip = 0;
 

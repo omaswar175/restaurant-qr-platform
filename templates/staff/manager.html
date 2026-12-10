@@ -385,18 +385,38 @@
             <span id="mgrSyncBadge" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
         </div>
 
+        <!-- OWNER MONTHLY SALES REPORT & CSV EXPORT -->
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <strong style="color:#f8fafc; font-size:0.98rem;">📈 Owner Monthly Sales & Settlement Report</strong>
+                <div style="font-size:0.82rem; color:#94a3b8; margin-top:3px;">
+                    UPI: <strong style="color:#34d399;">₹{{ upi_total }}</strong> •
+                    Card: <strong style="color:#60a5fa;">₹{{ card_total }}</strong> •
+                    Cash: <strong style="color:#fbbf24;">₹{{ cash_total }}</strong> •
+                    Tips: <strong style="color:#c084fc;">₹{{ month_tip_revenue }}</strong> •
+                    UPI ID: <code style="color:#e2e8f0;">{{ restaurant_upi_id }}</code>
+                </div>
+            </div>
+            <form method="GET" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0;">
+                <label style="font-size:0.82rem; color:#cbd5e1; font-weight:700;">Month:</label>
+                <input type="month" name="report_month" value="{{ selected_month }}" class="mgr-input" style="margin:0; width:auto; padding:6px 10px;">
+                <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem; cursor:pointer;">View Report</button>
+                <a href="?report_month={{ selected_month }}&export=csv" style="background:#10b981; color:#052e16; text-decoration:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem;">⬇️ Export CSV</a>
+            </form>
+        </div>
+
         <div class="kpi-grid">
             <div class="kpi-card">
                 <div class="kpi-label">📅 Today's Sales</div>
                 <div class="kpi-value" style="color:#10b981;">₹{{ today_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ today_orders_count }} orders)</small></div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">🗓️ This Month</div>
-                <div class="kpi-value" style="color:#38bdf8;">₹{{ month_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ month_orders_count }} orders)</small></div>
+                <div class="kpi-label">🗓️ {{ selected_month }} Settled</div>
+                <div class="kpi-value" style="color:#38bdf8;">₹{{ month_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ month_orders_count }} paid)</small></div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">🏆 All-Time Revenue</div>
-                <div class="kpi-value" style="color:#fbbf24;">₹{{ total_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ total_orders }} orders)</small></div>
+                <div class="kpi-label">🏆 All-Time Settled</div>
+                <div class="kpi-value" style="color:#fbbf24;">₹{{ total_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ total_orders }} paid)</small></div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">🔔 Active Table Alerts</div>
@@ -566,7 +586,7 @@
 
     <div class="mgr-card">
         <h2>📋 Live Menu Items ({{ menu_items|length }} Dishes)</h2>
-        <div class="table-responsive">
+        <div class="table-responsive" id="liveMenuTable">
             <table class="menu-table">
                 <thead>
                     <tr>
@@ -574,13 +594,13 @@
                         <th>Category</th>
                         <th>KDS Station</th>
                         <th>Price & Add-ons (Edit Anytime)</th>
-                        <th>3D Platter</th>
+                        <th>Stock & 3D Platter</th>
                         <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for dish in menu_items %}
-                    <tr>
+                    <tr style="{% if not dish.is_available %}opacity:0.65;{% endif %}">
                         <td>
                             <strong>{% if dish.is_veg %}🟢{% else %}🔴{% endif %} {{ dish.name }}</strong>
                             {% if dish.description %}<br><small style="color:#94a3b8;">{{ dish.description }}</small>{% endif %}
@@ -604,14 +624,24 @@
                             </form>
                         </td>
                         <td>
-                            <form method="POST" style="margin:0;">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="toggle_featured">
-                                <input type="hidden" name="item_id" value="{{ dish.id }}">
-                                <button type="submit" style="background:{% if dish.is_featured %}#f59e0b; color:#111{% else %}#334155; color:#cbd5e1{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem;">
-                                    {% if dish.is_featured %}✨ Featured{% else %}☆ Add to 3D{% endif %}
-                                </button>
-                            </form>
+                            <div style="display:flex; flex-direction:column; gap:6px;">
+                                <form method="POST" class="js-ajax-form" style="margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="toggle_availability">
+                                    <input type="hidden" name="item_id" value="{{ dish.id }}">
+                                    <button type="submit" style="background:{% if dish.is_available %}#065f46; color:#6ee7b7{% else %}#7f1d1d; color:#fecaca{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem; width:100%;">
+                                        {% if dish.is_available %}✅ In Stock{% else %}🚫 Sold Out{% endif %}
+                                    </button>
+                                </form>
+                                <form method="POST" style="margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="toggle_featured">
+                                    <input type="hidden" name="item_id" value="{{ dish.id }}">
+                                    <button type="submit" style="background:{% if dish.is_featured %}#f59e0b; color:#111{% else %}#334155; color:#cbd5e1{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem; width:100%;">
+                                        {% if dish.is_featured %}✨ Featured{% else %}☆ Add to 3D{% endif %}
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                         <td>
                             <form method="POST" action="{% url 'delete_menu_item' dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
@@ -671,9 +701,15 @@
         if (freshBills && currentBills && freshBills.innerHTML !== currentBills.innerHTML) {
             currentBills.innerHTML = freshBills.innerHTML;
         }
+
+        const freshMenu = doc.getElementById("liveMenuTable");
+        const currentMenu = document.getElementById("liveMenuTable");
+        if (freshMenu && currentMenu && freshMenu.innerHTML !== currentMenu.innerHTML) {
+            currentMenu.innerHTML = freshMenu.innerHTML;
+        }
     }
 
-    // Single-click instant AJAX submission for inline forms (Set Price, Open & Approve Bill, Confirm Payment, Save Menu Price)
+    // Single-click instant AJAX submission for inline forms
     document.addEventListener("submit", async (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;

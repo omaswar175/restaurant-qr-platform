@@ -1,8 +1,10 @@
 import base64
+import csv
 import io
 import json
 import logging
 import math
+import os
 import threading
 from decimal import Decimal, InvalidOperation
 import qrcode
@@ -12,7 +14,7 @@ from django.contrib.auth.decorators import user_passes_test
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -166,9 +168,15 @@ def estimate_wait_minutes(tables):
 
 
 def base_context():
+    upi_id = (
+        getattr(settings, "RESTAURANT_UPI_ID", "")
+        or os.environ.get("RESTAURANT_UPI_ID", "").strip()
+        or "restaurant@upi"
+    )
     return {
         "brand_name": getattr(settings, "BRAND_NAME", "TableFlow"),
         "restaurant_name": getattr(settings, "RESTAURANT_NAME", "Demo Bistro"),
+        "restaurant_upi_id": upi_id,
         "enforce_geofence": getattr(settings, "ENFORCE_GEOFENCE", False),
     }
 
@@ -702,6 +710,60 @@ def manager_dashboard(request):
     base_url = request.build_absolute_uri("/").rstrip("/")
     message = None
 
+    now = timezone.localtime(timezone.now())
+    today_date = now.date()
+    default_month_str = today_date.strftime("%Y-%m")
+
+    # Owner monthly report filter (YYYY-MM)
+    selected_month_str = request.GET.get("report_month", default_month_str).strip()
+    try:
+        rep_year, rep_month = map(int, selected_month_str.split("-"))
+        if not (2020 <= rep_year <= 2100 and 1 <= rep_month <= 12):
+            raise ValueError
+    except ValueError:
+        rep_year, rep_month = today_date.year, today_date.month
+        selected_month_str = default_month_str
+
+    selected_month_qs = Order.objects.filter(
+        created_at__year=rep_year,
+        created_at__month=rep_month,
+    ).select_related("table").prefetch_related("items__menu_item")
+    selected_paid_qs = selected_month_qs.filter(status="PAID")
+
+    # One-click CSV accounting export (?report_month=YYYY-MM&export=csv)
+    if request.GET.get("export") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="TableFlow_Sales_{selected_month_str}.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "Order ID",
+            "Date",
+            "Time",
+            "Table",
+            "Items",
+            "Subtotal (INR)",
+            "Tip (INR)",
+            "Grand Total (INR)",
+            "Payment Method",
+            "Split Count",
+        ])
+        for o in selected_paid_qs.order_by("created_at"):
+            local_dt = timezone.localtime(o.created_at)
+            items_text = "; ".join(f"{it.quantity}x {it.menu_item.name}" for it in o.items.all())
+            writer.writerow([
+                o.id,
+                local_dt.strftime("%Y-%m-%d"),
+                local_dt.strftime("%H:%M"),
+                f"Table {o.table.number}",
+                items_text,
+                f"{o.total_amount:.2f}",
+                f"{o.tip_amount:.2f}",
+                f"{(o.total_amount + o.tip_amount):.2f}",
+                o.payment_method or "UPI",
+                o.split_count or 1,
+            ])
+        return response
+
     if request.method == "POST":
         action = request.POST.get("action")
 
@@ -762,6 +824,13 @@ def manager_dashboard(request):
             item.customizations = new_customs
             item.save(update_fields=["price", "customizations"])
             message = f"Updated '{item.name}' price & add-on options!"
+
+        elif action == "toggle_availability":
+            item = get_object_or_404(MenuItem, id=request.POST.get("item_id"))
+            item.is_available = not item.is_available
+            item.save(update_fields=["is_available"])
+            status_label = "IN STOCK" if item.is_available else "SOLD OUT"
+            message = f"'{item.name}' marked {status_label}!"
 
         elif action == "update_extra_charge":
             order_item = get_object_or_404(OrderItem, id=request.POST.get("order_item_id"))
@@ -852,7 +921,8 @@ def manager_dashboard(request):
         qr_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
         tables_with_qr.append({"table": t, "url": table_url, "qr_b64": qr_b64})
 
-    menu_items = MenuItem.objects.filter(is_available=True).order_by("category", "name")
+    # Show all menu items so manager can toggle In Stock / Sold Out anytime
+    menu_items = MenuItem.objects.all().order_by("category", "name")
     active_orders = (
         Order.objects.exclude(status="PAID")
         .select_related("table")
@@ -895,19 +965,18 @@ def manager_dashboard(request):
     table_bills = list(table_bills_map.values())
     alerts = ServiceAlert.objects.filter(is_resolved=False).select_related("table")
 
-    now = timezone.localtime(timezone.now())
-    today_date = now.date()
-
     today_orders_qs = Order.objects.filter(created_at__date=today_date)
     today_paid_qs = today_orders_qs.filter(status="PAID")
     today_revenue = sum((o.total_amount + o.tip_amount for o in today_paid_qs), Decimal("0.00"))
 
-    month_orders_qs = Order.objects.filter(
-        created_at__year=today_date.year,
-        created_at__month=today_date.month,
-    )
-    month_paid_qs = month_orders_qs.filter(status="PAID")
-    month_revenue = sum((o.total_amount + o.tip_amount for o in month_paid_qs), Decimal("0.00"))
+    month_orders_count = selected_paid_qs.count()
+    month_food_revenue = sum((o.total_amount for o in selected_paid_qs), Decimal("0.00"))
+    month_tip_revenue = sum((o.tip_amount for o in selected_paid_qs), Decimal("0.00"))
+    month_revenue = month_food_revenue + month_tip_revenue
+
+    upi_total = sum((o.total_amount + o.tip_amount for o in selected_paid_qs.filter(payment_method="UPI")), Decimal("0.00"))
+    card_total = sum((o.total_amount + o.tip_amount for o in selected_paid_qs.filter(payment_method="CARD")), Decimal("0.00"))
+    cash_total = sum((o.total_amount + o.tip_amount for o in selected_paid_qs.filter(payment_method="CASH")), Decimal("0.00"))
 
     paid_orders = Order.objects.filter(status="PAID")
     total_revenue = sum((o.total_amount + o.tip_amount for o in paid_orders), Decimal("0.00"))
@@ -922,10 +991,16 @@ def manager_dashboard(request):
         "alerts": alerts,
         "today_orders_count": today_orders_qs.count(),
         "today_revenue": today_revenue,
-        "month_orders_count": month_orders_qs.count(),
+        "selected_month": selected_month_str,
+        "month_orders_count": month_orders_count,
+        "month_food_revenue": month_food_revenue,
+        "month_tip_revenue": month_tip_revenue,
         "month_revenue": month_revenue,
+        "upi_total": upi_total,
+        "card_total": card_total,
+        "cash_total": cash_total,
         "total_revenue": total_revenue,
-        "total_orders": Order.objects.count(),
+        "total_orders": paid_orders.count(),
         "message": message,
     })
     return render(request, "staff/manager.html", ctx)
