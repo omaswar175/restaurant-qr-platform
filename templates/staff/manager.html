@@ -104,6 +104,33 @@
         color: #f8fafc;
     }
 
+    .bills-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        gap: 16px;
+    }
+    .table-bill-card {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .table-bill-card.needs-review {
+        border-color: #f59e0b;
+        box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
+    }
+    .extra-charge-box {
+        margin-top: 6px;
+        background: #451a03;
+        border: 1px solid #d97706;
+        border-radius: 8px;
+        padding: 8px 10px;
+    }
+
     .form-row {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -224,7 +251,7 @@
     <header class="dash-header">
         <div>
             <h1>Manager Admin Dashboard</h1>
-            <p class="sub">Full Operations Monitor • Tables & Auto-QRs • Live Menu</p>
+            <p class="sub">Full Operations Monitor • Live Bills & Extra Pricing • Tables & Auto-QRs</p>
         </div>
         <div class="header-nav-btns">
             <a href="{% url 'qr_print_sheet' %}" class="nav-pill-btn" style="background:#10b981; color:#052e16;">🖨️ Print All QRs</a>
@@ -236,6 +263,100 @@
     {% if message %}
     <div class="toast">✅ {{ message }}</div>
     {% endif %}
+
+    <!-- LIVE TABLE BILLS & EXTRA REQUEST PRICING (MANAGER APPROVAL GATE) -->
+    <div class="mgr-card" id="liveBillsMonitor" style="margin-bottom: 28px; border-color:#f59e0b;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+                <h2 style="margin:0;">🧾 Live Table Bills & Extra Request Pricing ({{ table_bills|length }} Active)</h2>
+                <small style="color:#94a3b8;">Set price (or ₹0) for customer extra requests, then click <strong>Open & Approve Bill</strong> to unlock payment on the customer's phone.</small>
+            </div>
+        </div>
+
+        {% if table_bills %}
+        <div class="bills-grid">
+            {% for tb in table_bills %}
+            <div class="table-bill-card {% if not tb.all_approved %}needs-review{% endif %}">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:10px;">
+                        <strong style="font-size:1.1rem; color:#f8fafc;">Table {{ tb.table.number }}</strong>
+                        {% if tb.all_approved %}
+                            <span style="background:#065f46; color:#6ee7b7; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">🔓 Bill Open for Payment</span>
+                        {% else %}
+                            <span style="background:#78350f; color:#fde68a; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">🔒 Locked (Manager Review)</span>
+                        {% endif %}
+                    </div>
+
+                    {% for ord in tb.orders %}
+                    <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed #334155;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-bottom:6px;">
+                            <span>Order #{{ ord.id }} • {{ ord.get_status_display }}</span>
+                            <span>₹{{ ord.total_amount }}</span>
+                        </div>
+
+                        {% for it in ord.items.all %}
+                        <div style="margin-bottom:8px; font-size:0.9rem;">
+                            <div style="display:flex; justify-content:space-between; align-items:baseline;">
+                                <span><strong>{{ it.quantity }}× {{ it.menu_item.name }}</strong> <small style="color:#94a3b8;">({{ it.spice_level }})</small></span>
+                                <span style="font-weight:700;">₹{{ it.subtotal }}</span>
+                            </div>
+
+                            {% if it.selected_customizations %}
+                            <div style="font-size:0.8rem; color:#34d399; margin-top:2px;">
+                                {% for c in it.selected_customizations %}+ {{ c.name }}{% if c.price %} (+₹{{ c.price }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+                            </div>
+                            {% endif %}
+
+                            {% if it.notes %}
+                            <div class="extra-charge-box">
+                                <div style="font-size:0.82rem; color:#fde68a; font-weight:700; margin-bottom:5px;">
+                                    📝 Extra Request: “{{ it.notes }}”
+                                </div>
+                                <form method="POST" style="display:flex; align-items:center; gap:6px; margin:0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_extra_charge">
+                                    <input type="hidden" name="order_item_id" value="{{ it.id }}">
+                                    <span style="font-size:0.78rem; color:#fed7aa; font-weight:700;">Add ₹/unit:</span>
+                                    <input type="number" step="0.01" min="0" name="extra_charge" value="{{ it.extra_charge }}"
+                                           style="width:82px; padding:5px 7px; border-radius:6px; border:1px solid #f59e0b; background:#0f172a; color:#fff; font-weight:700; font-size:0.85rem;">
+                                    <button type="submit" style="background:#f59e0b; color:#111; border:none; padding:5px 10px; border-radius:6px; font-weight:800; font-size:0.78rem; cursor:pointer;">
+                                        Set Price
+                                    </button>
+                                </form>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24;">
+                        <span>Current Bill Subtotal:</span>
+                        <span>₹{{ tb.subtotal }}</span>
+                    </div>
+
+                    <form method="POST" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="approve_table_bill">
+                        <input type="hidden" name="table_id" value="{{ tb.table.id }}">
+                        <button type="submit" class="btn-primary" style="background:{% if tb.all_approved %}#3b82f6; color:#fff{% else %}#10b981; color:#052e16{% endif %};">
+                            {% if tb.all_approved %}
+                                🔄 Re-Sync & Keep Bill Open (₹{{ tb.subtotal }})
+                            {% else %}
+                                ✅ Open & Approve Bill for Payment (₹{{ tb.subtotal }})
+                            {% endif %}
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color:#64748b; margin:0; font-size:0.9rem;">No active table bills right now.</p>
+        {% endif %}
+    </div>
 
     <!-- MANAGER-ONLY LIVE KDS & FLOOR OPERATIONS MONITOR -->
     <div class="mgr-card" id="liveOpsMonitor" style="margin-bottom: 28px;">
@@ -278,7 +399,7 @@
                         {% for it in o.items.all %}
                             {{ it.quantity }}× {{ it.menu_item.name }} ({{ it.spice_level }})
                             {% if it.selected_customizations %}[{% for c in it.selected_customizations %}+{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}]{% endif %}
-                            {% if it.notes %}<em style="color:#fde68a;">“{{ it.notes }}”</em>{% endif %}
+                            {% if it.notes %}<em style="color:#fde68a;">“{{ it.notes }}”{% if it.extra_charge > 0 %} (+₹{{ it.extra_charge }}){% endif %}</em>{% endif %}
                             {% if not forloop.last %}, {% endif %}
                         {% endfor %}
                     </div>
@@ -496,16 +617,29 @@
 
     async function refreshLiveOpsPanel() {
         if (isSyncing) return;
+        // Do not overwrite liveBillsMonitor while manager is actively typing a price input
+        const activeEl = document.activeElement;
+        const isTypingInBills = activeEl && activeEl.closest && activeEl.closest("#liveBillsMonitor");
+
         isSyncing = true;
         try {
             const res = await fetch(window.location.href, { cache: "no-store" });
             if (!res.ok) return;
             const html = await res.text();
             const doc = new DOMParser().parseFromString(html, "text/html");
+
             const freshMonitor = doc.getElementById("liveOpsMonitor");
             const currentMonitor = document.getElementById("liveOpsMonitor");
             if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
                 currentMonitor.innerHTML = freshMonitor.innerHTML;
+            }
+
+            if (!isTypingInBills) {
+                const freshBills = doc.getElementById("liveBillsMonitor");
+                const currentBills = document.getElementById("liveBillsMonitor");
+                if (freshBills && currentBills && freshBills.innerHTML !== currentBills.innerHTML) {
+                    currentBills.innerHTML = freshBills.innerHTML;
+                }
             }
         } catch (err) {
             console.warn("Manager sync error:", err);
@@ -526,7 +660,7 @@
             try {
                 const data = JSON.parse(e.data);
                 const evt = data.event || data.type || "";
-                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "ALERT_RESOLVED"].includes(evt)) {
+                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "ALERT_RESOLVED", "BILL_UPDATED", "BILL_APPROVED"].includes(evt)) {
                     refreshLiveOpsPanel();
                 }
             } catch (err) {}
@@ -545,8 +679,7 @@
 
     connectManagerWebSocket();
 
-    // Silent background sync every 3 seconds (also works on mobile browsers)
-    setInterval(refreshLiveOpsPanel, 3000);
+    setInterval(refreshLiveOpsPanel, 3500);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") refreshLiveOpsPanel();
     });

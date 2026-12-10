@@ -241,10 +241,11 @@ def customer_menu(request, table_slug):
 
 def customer_checkout(request, table_slug):
     table = get_object_or_404(DiningTable, slug=table_slug)
-    unpaid_orders = table.orders.exclude(status="PAID")
+    unpaid_orders = table.orders.exclude(status="PAID").prefetch_related("items__menu_item")
     subtotal = sum((o.total_amount for o in unpaid_orders), Decimal("0.00"))
     has_unserved = unpaid_orders.filter(status__in=["PENDING", "PREPARING"]).exists()
-    can_pay = unpaid_orders.exists() and not has_unserved
+    is_bill_approved = unpaid_orders.exists() and not unpaid_orders.filter(bill_approved=False).exists()
+    can_pay = unpaid_orders.exists() and not has_unserved and is_bill_approved
 
     ctx = base_context()
     ctx.update({
@@ -253,6 +254,7 @@ def customer_checkout(request, table_slug):
         "subtotal": subtotal,
         "can_pay": can_pay,
         "has_unserved": has_unserved,
+        "is_bill_approved": is_bill_approved,
     })
     return render(request, "customer/checkout.html", ctx)
 
@@ -405,7 +407,7 @@ def api_place_order(request, table_slug):
     allowed_spices = {"Mild", "Medium", "Spicy"}
 
     with transaction.atomic():
-        order = Order.objects.create(table=table, status="PENDING")
+        order = Order.objects.create(table=table, status="PENDING", bill_approved=False)
         total = Decimal("0.00")
         serialized_items = []
 
@@ -601,6 +603,11 @@ def api_complete_payment(request, table_slug):
             {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
             status=400,
         )
+    if unpaid.filter(bill_approved=False).exists():
+        return JsonResponse(
+            {"error": "Waiting for the manager to review and open your bill before payment."},
+            status=403,
+        )
 
     data = parse_json_body(request)
     if data is None:
@@ -704,6 +711,51 @@ def manager_dashboard(request):
             item.save(update_fields=["price", "customizations"])
             message = f"Updated '{item.name}' price & add-on options!"
 
+        elif action == "update_extra_charge":
+            order_item = get_object_or_404(OrderItem, id=request.POST.get("order_item_id"))
+            charge = safe_decimal(request.POST.get("extra_charge", 0), default=Decimal("0.00"), min_val=Decimal("0.00"))
+            order_item.extra_charge = charge
+            order_item.save(update_fields=["extra_charge"])
+
+            order = order_item.order
+            new_total = sum((it.subtotal() for it in order.items.select_related("menu_item").all()), Decimal("0.00"))
+            order.total_amount = new_total
+            order.save(update_fields=["total_amount"])
+
+            broadcast_live({
+                "event": "BILL_UPDATED",
+                "table": order.table.number,
+                "order_id": order.id,
+            })
+            message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.id})!"
+
+        elif action == "approve_table_bill":
+            table = get_object_or_404(DiningTable, id=request.POST.get("table_id"))
+            unpaid_orders = table.orders.exclude(status="PAID")
+            with transaction.atomic():
+                for order in unpaid_orders:
+                    order.total_amount = sum(
+                        (it.subtotal() for it in order.items.select_related("menu_item").all()),
+                        Decimal("0.00"),
+                    )
+                    order.bill_approved = True
+                    order.save(update_fields=["total_amount", "bill_approved"])
+
+                if unpaid_orders.exists():
+                    table.status = "BILL"
+                    table.save(update_fields=["status"])
+
+            broadcast_live({
+                "event": "BILL_APPROVED",
+                "table": table.number,
+            })
+            broadcast_live({
+                "event": "TABLE_UPDATE",
+                "table": table.number,
+                "status": "BILL",
+            })
+            message = f"Table {table.number} bill is now OPEN & unlocked for customer payment!"
+
         elif action == "toggle_featured":
             item = get_object_or_404(MenuItem, id=request.POST.get("item_id"))
             item.is_featured = not item.is_featured
@@ -726,8 +778,34 @@ def manager_dashboard(request):
         Order.objects.exclude(status="PAID")
         .select_related("table")
         .prefetch_related("items__menu_item")
-        .order_by("-created_at")
+        .order_by("table__number", "created_at")
     )
+
+    # Group active unpaid orders by table for the Manager Live Billing & Extra Charge Panel
+    table_bills_map = {}
+    for o in active_orders:
+        t_id = o.table.id
+        if t_id not in table_bills_map:
+            table_bills_map[t_id] = {
+                "table": o.table,
+                "orders": [],
+                "subtotal": Decimal("0.00"),
+                "all_approved": True,
+                "has_unserved": False,
+                "has_extra_requests": False,
+            }
+        entry = table_bills_map[t_id]
+        entry["orders"].append(o)
+        entry["subtotal"] += o.total_amount
+        if not o.bill_approved:
+            entry["all_approved"] = False
+        if o.status in ("PENDING", "PREPARING"):
+            entry["has_unserved"] = True
+        for it in o.items.all():
+            if it.notes:
+                entry["has_extra_requests"] = True
+
+    table_bills = list(table_bills_map.values())
     alerts = ServiceAlert.objects.filter(is_resolved=False).select_related("table")
 
     now = timezone.localtime(timezone.now())
@@ -753,6 +831,7 @@ def manager_dashboard(request):
         "tables_with_qr": tables_with_qr,
         "menu_items": menu_items,
         "active_orders": active_orders,
+        "table_bills": table_bills,
         "alerts": alerts,
         "today_orders_count": today_orders_qs.count(),
         "today_revenue": today_revenue,

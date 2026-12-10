@@ -71,8 +71,20 @@
         <h3>Order Summary</h3>
         {% for order in orders %}
             {% for item in order.items.all %}
-            <div class="bill-row">
-                <span>{{ item.quantity }}× {{ item.menu_item.name }} ({{ item.spice_level }})</span>
+            <div class="bill-row" style="align-items:flex-start;">
+                <div>
+                    <div>{{ item.quantity }}× {{ item.menu_item.name }} ({{ item.spice_level }})</div>
+                    {% if item.selected_customizations %}
+                    <div style="font-size:0.78rem; color:#059669; font-weight:600;">
+                        {% for c in item.selected_customizations %}+ {{ c.name }}{% if c.price %} (+₹{{ c.price }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    </div>
+                    {% endif %}
+                    {% if item.notes %}
+                    <div style="font-size:0.78rem; color:#b45309; font-weight:600;">
+                        📝 {{ item.notes }}{% if item.extra_charge > 0 %} (+₹{{ item.extra_charge }}/ea){% else %} (Included){% endif %}
+                    </div>
+                    {% endif %}
+                </div>
                 <span>₹{{ item.subtotal }}</span>
             </div>
             {% endfor %}
@@ -135,10 +147,20 @@
             </button>
         {% elif has_unserved %}
             <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
-                ⏳ Your food is still in the kitchen. <strong>Confirm & Pay Now</strong> will unlock automatically once served.
+                ⏳ Your food is still in the kitchen. <strong>Confirm & Pay Now</strong> will unlock once served and finalized by the manager.
             </div>
             <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
-                🔒 Confirm & Pay Now (Available After Serving)
+                🔒 Confirm & Pay Now (Waiting for Kitchen & Manager)
+            </button>
+        {% elif orders and not is_bill_approved %}
+            <div style="background:#eff6ff; border:1px solid #3b82f6; color:#1e40af; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
+                🧾 Your bill is being finalized by the manager. <strong>Confirm & Pay Now</strong> will unlock automatically once opened.
+            </div>
+            <button type="button" class="btn-primary full-width" onclick="sendAlert('{{ table.slug }}', 'BILL')" style="background:#2563eb; margin-bottom:8px;">
+                🔔 Notify Manager to Open Bill
+            </button>
+            <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
+                🔒 Confirm & Pay Now (Awaiting Manager)
             </button>
         {% else %}
             <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
@@ -253,17 +275,23 @@
         }
     }
 
-    // Auto-unlock Confirm & Pay Now the moment KDS marks the order Ready/Served
-    (function watchOrderServed() {
+    // Auto-refresh checkout when KDS marks Ready/Served OR Manager updates/unlocks the bill
+    (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
         ckSocket.onmessage = (e) => {
-            const data = JSON.parse(e.data);
-            if (data.event === "ORDER_STATUS" && Number(data.table) === {{ table.number }}) {
-                if (data.status === "READY" || data.status === "SERVED") {
-                    window.location.reload();
+            try {
+                const data = JSON.parse(e.data);
+                if (Number(data.table) === {{ table.number }}) {
+                    if (
+                        (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
+                        data.event === "BILL_UPDATED" ||
+                        data.event === "BILL_APPROVED"
+                    ) {
+                        window.location.reload();
+                    }
                 }
-            }
+            } catch (err) {}
         };
     })();
 

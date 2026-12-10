@@ -79,6 +79,10 @@ class Order(models.Model):
     tip_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     split_count = models.PositiveIntegerField(default=1)
     payment_method = models.CharField(max_length=20, blank=True, help_text="UPI, CARD, CASH")
+    bill_approved = models.BooleanField(
+        default=False,
+        help_text="Manager must open/approve the bill before customer payment unlocks",
+    )
     created_at = models.DateTimeField(default=timezone.now)
     estimated_mins = models.PositiveIntegerField(null=True, blank=True)
     prep_started_at = models.DateTimeField(null=True, blank=True)
@@ -98,6 +102,12 @@ class OrderItem(models.Model):
     portion = models.CharField(max_length=20, default="Regular")
     selected_customizations = models.JSONField(default=list, blank=True)
     notes = models.CharField(max_length=200, blank=True)
+    extra_charge = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=0,
+        help_text="Optional price set by Manager for custom guest request",
+    )
     station_done = models.BooleanField(default=False)
 
     def subtotal(self):
@@ -106,7 +116,7 @@ class OrderItem(models.Model):
             for opt in (self.selected_customizations or [])
             if isinstance(opt, dict)
         )
-        return (self.menu_item.price + addon_total) * self.quantity
+        return (self.menu_item.price + addon_total + (self.extra_charge or Decimal("0.00"))) * self.quantity
 
     def __str__(self):
         return f"{self.quantity}x {self.menu_item.name}"
@@ -183,10 +193,13 @@ def archive_paid_bill_record(sender, instance, **kwargs):
     if instance.status != "PAID":
         return
 
-    items_list = [
-        f"{item.quantity}x {item.menu_item.name}"
-        for item in instance.items.select_related("menu_item").all()
-    ]
+    items_list = []
+    for item in instance.items.select_related("menu_item").all():
+        label = f"{item.quantity}x {item.menu_item.name}"
+        if item.notes:
+            label += f" ({item.notes})"
+        items_list.append(label)
+
     items_summary = ", ".join(items_list) if items_list else f"Order #{instance.id}"
     subtotal = instance.total_amount or Decimal("0.00")
     tip = instance.tip_amount or Decimal("0.00")
