@@ -123,6 +123,10 @@
         border-color: #f59e0b;
         box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
     }
+    .table-bill-card.payment-pending {
+        border-color: #10b981;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+    }
     .extra-charge-box {
         margin-top: 6px;
         background: #451a03;
@@ -269,19 +273,21 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <div>
                 <h2 style="margin:0;">🧾 Live Table Bills & Extra Request Pricing ({{ table_bills|length }} Active)</h2>
-                <small style="color:#94a3b8;">Set price (or ₹0) for customer extra requests, then click <strong>Open & Approve Bill</strong> to unlock payment on the customer's phone.</small>
+                <small style="color:#94a3b8;">Set price (or ₹0) for customer extra requests, click <strong>Open & Approve Bill</strong>, then verify payment receipt before closing the table.</small>
             </div>
         </div>
 
         {% if table_bills %}
         <div class="bills-grid">
             {% for tb in table_bills %}
-            <div class="table-bill-card {% if not tb.all_approved %}needs-review{% endif %}">
+            <div class="table-bill-card {% if tb.payment_pending %}payment-pending{% elif not tb.all_approved %}needs-review{% endif %}">
                 <div>
                     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:10px;">
                         <strong style="font-size:1.1rem; color:#f8fafc;">Table {{ tb.table.number }}</strong>
-                        {% if tb.all_approved %}
-                            <span style="background:#065f46; color:#6ee7b7; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">🔓 Bill Open for Payment</span>
+                        {% if tb.payment_pending %}
+                            <span style="background:#065f46; color:#6ee7b7; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">💰 Payment Pending ({{ tb.payment_method }})</span>
+                        {% elif tb.all_approved %}
+                            <span style="background:#1e3a8a; color:#93c5fd; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">🔓 Bill Open for Payment</span>
                         {% else %}
                             <span style="background:#78350f; color:#fde68a; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">🔒 Locked (Manager Review)</span>
                         {% endif %}
@@ -333,10 +339,23 @@
 
                 <div>
                     <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24;">
-                        <span>Current Bill Subtotal:</span>
-                        <span>₹{{ tb.subtotal }}</span>
+                        <span>{% if tb.tip_total > 0 %}Total (incl. ₹{{ tb.tip_total }} tip):{% else %}Current Bill Subtotal:{% endif %}</span>
+                        <span>₹{{ tb.grand_total }}</span>
                     </div>
 
+                    {% if tb.payment_pending %}
+                    <div style="background:#064e3b; border:1px solid #10b981; color:#a7f3d0; padding:8px 10px; border-radius:8px; font-size:0.84rem; font-weight:700; margin-bottom:8px;">
+                        💳 Customer submitted <strong>{{ tb.payment_method }}</strong> payment of <strong>₹{{ tb.grand_total }}</strong>. Verify receipt before closing table.
+                    </div>
+                    <form method="POST" class="js-ajax-form" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="confirm_table_payment">
+                        <input type="hidden" name="table_id" value="{{ tb.table.id }}">
+                        <button type="submit" class="btn-primary" style="background:#10b981; color:#052e16;">
+                            💰 Confirm {{ tb.payment_method }} Received & Close Table (₹{{ tb.grand_total }})
+                        </button>
+                    </form>
+                    {% else %}
                     <form method="POST" class="js-ajax-form" style="margin:0;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="approve_table_bill">
@@ -349,6 +368,7 @@
                             {% endif %}
                         </button>
                     </form>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}
@@ -653,7 +673,7 @@
         }
     }
 
-    // Single-click instant AJAX submission for inline forms (Set Price, Open & Approve Bill, Save Menu Price)
+    // Single-click instant AJAX submission for inline forms (Set Price, Open & Approve Bill, Confirm Payment, Save Menu Price)
     document.addEventListener("submit", async (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
@@ -758,7 +778,7 @@
             try {
                 const data = JSON.parse(e.data);
                 const evt = data.event || data.type || "";
-                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "ALERT_RESOLVED", "BILL_UPDATED", "BILL_APPROVED"].includes(evt)) {
+                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "WAITER_ALERT", "ALERT_RESOLVED", "BILL_UPDATED", "BILL_APPROVED", "PAYMENT_SUBMITTED", "PAYMENT_CONFIRMED"].includes(evt)) {
                     refreshLiveOpsPanel();
                 }
             } catch (err) {}

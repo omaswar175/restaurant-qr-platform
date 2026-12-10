@@ -182,7 +182,6 @@ def customer_waitlist(request):
     session_ticket_id = request.session.get("waitlist_ticket_id")
 
     if request.method == "POST":
-        # 1. If this browser session already has an active WAITING ticket, return it without creating duplicates
         if session_ticket_id:
             existing_session_entry = WaitlistEntry.objects.filter(
                 id=session_ticket_id,
@@ -198,7 +197,6 @@ def customer_waitlist(request):
         phone = request.POST.get("phone", "").strip()[:20]
         party_size = safe_int(request.POST.get("party_size"), default=2, min_val=1, max_val=20)
         if guest_name:
-            # 2. Deduplicate repeated taps with identical name/party/phone within 5 minutes
             recent_cutoff = timezone.now() - timezone.timedelta(minutes=5)
             dup_qs = WaitlistEntry.objects.filter(
                 status="WAITING",
@@ -281,18 +279,29 @@ def customer_checkout(request, table_slug):
     table = get_object_or_404(DiningTable, slug=table_slug)
     unpaid_orders = table.orders.exclude(status="PAID").prefetch_related("items__menu_item")
     subtotal = sum((o.total_amount for o in unpaid_orders), Decimal("0.00"))
+    tip_total = sum((o.tip_amount for o in unpaid_orders), Decimal("0.00"))
     has_unserved = unpaid_orders.filter(status__in=["PENDING", "PREPARING"]).exists()
+    is_payment_pending = unpaid_orders.exists() and unpaid_orders.filter(status="PAYMENT_PENDING").exists()
     is_bill_approved = unpaid_orders.exists() and not unpaid_orders.filter(bill_approved=False).exists()
-    can_pay = unpaid_orders.exists() and not has_unserved and is_bill_approved
+    can_pay = unpaid_orders.exists() and not has_unserved and is_bill_approved and not is_payment_pending
+
+    pending_method = ""
+    if is_payment_pending:
+        first_pending = unpaid_orders.filter(status="PAYMENT_PENDING").first()
+        pending_method = first_pending.payment_method if first_pending else "UPI"
 
     ctx = base_context()
     ctx.update({
         "table": table,
         "orders": unpaid_orders,
         "subtotal": subtotal,
+        "tip_total": tip_total,
+        "grand_total": subtotal + tip_total,
         "can_pay": can_pay,
         "has_unserved": has_unserved,
         "is_bill_approved": is_bill_approved,
+        "is_payment_pending": is_payment_pending,
+        "pending_method": pending_method,
     })
     return render(request, "customer/checkout.html", ctx)
 
@@ -664,26 +673,26 @@ def api_complete_payment(request, table_slug):
 
     with transaction.atomic():
         for idx, order in enumerate(unpaid):
-            order.status = "PAID"
+            order.status = "PAYMENT_PENDING"
             order.payment_method = method
             order.split_count = split_count
-            if idx == 0:
-                order.tip_amount = tip
-            order.save()
+            order.tip_amount = tip if idx == 0 else Decimal("0.00")
+            order.save(update_fields=["status", "payment_method", "split_count", "tip_amount"])
 
-        table.status = "AVAILABLE"
+        table.status = "BILL"
         table.save(update_fields=["status"])
 
-    request.session.pop("waitlist_ticket_id", None)
-
-    next_family = get_best_waitlist_match(table)
+    broadcast_live({
+        "event": "PAYMENT_SUBMITTED",
+        "table": table.number,
+        "payment_method": method,
+    })
     broadcast_live({
         "event": "TABLE_UPDATE",
         "table": table.number,
-        "status": "AVAILABLE",
-        "suggested_guest": f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None,
+        "status": "BILL",
     })
-    return JsonResponse({"ok": True})
+    return JsonResponse({"ok": True, "pending_verification": True})
 
 
 # --- MANAGER-ONLY ADMIN DASHBOARD ---
@@ -799,6 +808,33 @@ def manager_dashboard(request):
             })
             message = f"Table {table.number} bill is now OPEN & unlocked for customer payment!"
 
+        elif action == "confirm_table_payment":
+            table = get_object_or_404(DiningTable, id=request.POST.get("table_id"))
+            unpaid_orders = table.orders.exclude(status="PAID")
+            if unpaid_orders.exists():
+                with transaction.atomic():
+                    for order in unpaid_orders:
+                        order.status = "PAID"
+                        if not order.payment_method:
+                            order.payment_method = "CASH"
+                        order.save()
+
+                    table.status = "AVAILABLE"
+                    table.save(update_fields=["status"])
+
+                next_family = get_best_waitlist_match(table)
+                broadcast_live({
+                    "event": "PAYMENT_CONFIRMED",
+                    "table": table.number,
+                })
+                broadcast_live({
+                    "event": "TABLE_UPDATE",
+                    "table": table.number,
+                    "status": "AVAILABLE",
+                    "suggested_guest": f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None,
+                })
+                message = f"Payment verified & Table {table.number} is now settled and FREE!"
+
         elif action == "toggle_featured":
             item = get_object_or_404(MenuItem, id=request.POST.get("item_id"))
             item.is_featured = not item.is_featured
@@ -832,15 +868,24 @@ def manager_dashboard(request):
                 "table": o.table,
                 "orders": [],
                 "subtotal": Decimal("0.00"),
+                "tip_total": Decimal("0.00"),
+                "grand_total": Decimal("0.00"),
                 "all_approved": True,
                 "has_unserved": False,
                 "has_extra_requests": False,
+                "payment_pending": False,
+                "payment_method": "",
             }
         entry = table_bills_map[t_id]
         entry["orders"].append(o)
         entry["subtotal"] += o.total_amount
+        entry["tip_total"] += o.tip_amount or Decimal("0.00")
+        entry["grand_total"] = entry["subtotal"] + entry["tip_total"]
         if not o.bill_approved:
             entry["all_approved"] = False
+        if o.status == "PAYMENT_PENDING":
+            entry["payment_pending"] = True
+            entry["payment_method"] = o.payment_method or "UPI"
         if o.status in ("PENDING", "PREPARING"):
             entry["has_unserved"] = True
         for it in o.items.all():

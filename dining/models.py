@@ -70,6 +70,7 @@ class Order(models.Model):
         ("PREPARING", "Preparing"),
         ("READY", "Ready to Serve"),
         ("SERVED", "Served"),
+        ("PAYMENT_PENDING", "Awaiting Payment Verification"),
         ("PAID", "Paid"),
     ]
 

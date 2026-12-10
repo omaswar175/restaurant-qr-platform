@@ -141,31 +141,46 @@
             <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">{{ restaurant_name }} • Table {{ table.number }}</div>
         </div>
 
-        {% if can_pay %}
+        {% if is_payment_pending %}
+            <div style="background:#fef3c7; border:2px solid #f59e0b; color:#92400e; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:700; text-align:center; margin-bottom:10px;">
+                ⏳ Payment of <strong>₹{{ grand_total }}</strong> via <strong>{{ pending_method }}</strong> submitted!
+                <div style="font-weight:500; font-size:0.82rem; margin-top:4px;">
+                    Waiting for cashier/manager to verify receipt. This screen updates automatically.
+                </div>
+            </div>
+            <button type="button" class="btn-primary full-width" disabled style="background:#d97706; color:#fff; cursor:not-allowed; opacity:0.9;">
+                ⏳ Awaiting Cashier Confirmation...
+            </button>
+        {% elif can_pay %}
             <button type="button" id="confirmPayBtn" class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">
-                Confirm & Pay Now
+                Submit Payment for Verification
             </button>
         {% elif has_unserved %}
             <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
-                ⏳ Your food is still in the kitchen. <strong>Confirm & Pay Now</strong> will unlock once served and finalized by the manager.
+                ⏳ Your food is still in the kitchen. <strong>Payment</strong> will unlock once served and finalized by the manager.
             </div>
             <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
-                🔒 Confirm & Pay Now (Waiting for Kitchen & Manager)
+                🔒 Payment Locked (Waiting for Kitchen & Manager)
             </button>
         {% elif orders and not is_bill_approved %}
             <div style="background:#eff6ff; border:1px solid #3b82f6; color:#1e40af; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
-                🧾 Your bill is being finalized by the manager. <strong>Confirm & Pay Now</strong> will unlock automatically once opened.
+                🧾 Your bill is being finalized by the manager. <strong>Payment</strong> will unlock automatically once opened.
             </div>
             <button type="button" class="btn-primary full-width" onclick="sendAlert('{{ table.slug }}', 'BILL')" style="background:#2563eb; margin-bottom:8px;">
                 🔔 Notify Manager to Open Bill
             </button>
             <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
-                🔒 Confirm & Pay Now (Awaiting Manager)
+                🔒 Payment Locked (Awaiting Manager)
             </button>
-        {% else %}
-            <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
-                No Pending Bill
-            </button>
+        {% elif not orders %}
+            <div style="text-align:center; padding:14px 6px;">
+                <div style="font-size:2.4rem;">✅</div>
+                <h3 style="color:#059669; margin:6px 0;">Bill Settled!</h3>
+                <p style="color:#475569; margin:0 0 14px;">Thank you for dining at <strong>{{ restaurant_name }}</strong>!</p>
+                <a href="{% url 'customer_menu' table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
+                    Back to Menu
+                </a>
+            </div>
         {% endif %}
     </section>
 </div>
@@ -231,7 +246,7 @@
         const method = document.getElementById("payMethod")?.value || "UPI";
 
         btn.disabled = true;
-        btn.textContent = "Processing Payment...";
+        btn.textContent = "Submitting Payment...";
 
         try {
             const res = await fetch(`/api/t/${tableSlug}/pay/`, {
@@ -255,27 +270,16 @@
             const data = await res.json();
             if (data.ok) {
                 localStorage.removeItem(`table_perk_{{ table.number }}`);
-                document.getElementById("paymentSection").innerHTML = `
-                    <div style="text-align:center; padding:18px 8px;">
-                        <div style="font-size:2.6rem;">✅</div>
-                        <h3 style="color:#059669; margin:8px 0;">Payment Confirmed!</h3>
-                        <p style="color:#475569; margin:0 0 16px;">
-                            Thank you for dining at <strong>${RESTAURANT_NAME}</strong>! Table {{ table.number }} has been settled via <strong>${method}</strong>.
-                        </p>
-                        <a href="{% url 'customer_menu' table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
-                            Done → Back to Menu
-                        </a>
-                    </div>
-                `;
+                window.location.reload();
             }
         } catch (err) {
             alert(err.message);
             btn.disabled = false;
-            btn.textContent = "Confirm & Pay Now";
+            btn.textContent = "Submit Payment for Verification";
         }
     }
 
-    // Auto-refresh checkout when KDS marks Ready/Served OR Manager updates/unlocks the bill
+    // Auto-refresh checkout when KDS marks Ready/Served OR Manager updates/unlocks/confirms payment
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
@@ -286,7 +290,9 @@
                     if (
                         (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
                         data.event === "BILL_UPDATED" ||
-                        data.event === "BILL_APPROVED"
+                        data.event === "BILL_APPROVED" ||
+                        data.event === "PAYMENT_SUBMITTED" ||
+                        data.event === "PAYMENT_CONFIRMED"
                     ) {
                         window.location.reload();
                     }
