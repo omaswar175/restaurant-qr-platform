@@ -322,9 +322,31 @@ function getCookie(name) {
     return match ? decodeURIComponent(match.split("=")[1]) : "";
 }
 
+let isPlacingOrder = false;
+
 async function placeOrder(tableSlug) {
+    if (isPlacingOrder) return;
     const items = Object.values(cart);
     if (items.length === 0) return;
+
+    const orderBtn = document.querySelector("#cartBar button, #cartBar .btn-primary, [onclick*='placeOrder']");
+    const originalText = orderBtn ? orderBtn.textContent : "";
+
+    isPlacingOrder = true;
+    if (orderBtn) {
+        orderBtn.disabled = true;
+        orderBtn.style.opacity = "0.75";
+        orderBtn.textContent = "⏳ Sending Order...";
+    }
+
+    const resetBtn = () => {
+        isPlacingOrder = false;
+        if (orderBtn) {
+            orderBtn.disabled = false;
+            orderBtn.style.opacity = "";
+            orderBtn.textContent = originalText || "Place Order";
+        }
+    };
 
     const shell = document.querySelector(".app-shell");
     const enforceGeofence = shell?.dataset.geofence === "true";
@@ -333,44 +355,67 @@ async function placeOrder(tableSlug) {
     if (enforceGeofence && navigator.geolocation) {
         try {
             const pos = await new Promise((resolve, reject) =>
-                navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 })
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                    enableHighAccuracy: false,
+                    maximumAge: 60000,
+                    timeout: 3500,
+                })
             );
             payload.lat = pos.coords.latitude;
             payload.lon = pos.coords.longitude;
         } catch (err) {
+            resetBtn();
             alert("Please allow Location access to place an order from your table.");
             return;
         }
     }
 
-    const res = await fetch(`/api/t/${tableSlug}/order/`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCookie("csrftoken"),
-        },
-        body: JSON.stringify(payload),
-    });
+    try {
+        const res = await fetch(`/api/t/${tableSlug}/order/`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCookie("csrftoken"),
+            },
+            body: JSON.stringify(payload),
+        });
 
-    const data = await res.json();
-    if (res.ok && data.ok) {
-        window.location.reload();
-    } else {
-        alert(data.error || "Could not place order.");
+        const data = await res.json();
+        if (res.ok && data.ok) {
+            if (orderBtn) orderBtn.textContent = "✅ Order Sent!";
+            window.location.reload();
+        } else {
+            resetBtn();
+            alert(data.error || "Could not place order.");
+        }
+    } catch (err) {
+        resetBtn();
+        alert("Network error. Please tap Place Order again.");
     }
 }
 
+let isSendingAlert = false;
+
 async function sendAlert(tableSlug, alertType) {
-    const res = await fetch(`/api/t/${tableSlug}/alert/`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCookie("csrftoken"),
-        },
-        body: JSON.stringify({ alert_type: alertType }),
-    });
-    if (res.ok) {
-        document.getElementById("waiterModal")?.close();
-        alert("Staff notified! Someone will be at your table shortly.");
+    if (isSendingAlert) return;
+    isSendingAlert = true;
+    try {
+        const res = await fetch(`/api/t/${tableSlug}/alert/`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCookie("csrftoken"),
+            },
+            body: JSON.stringify({ alert_type: alertType }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            document.getElementById("waiterModal")?.close();
+            alert("Staff notified! Someone will be at your table shortly.");
+        } else if (data.error) {
+            alert(data.error);
+        }
+    } finally {
+        isSendingAlert = false;
     }
 }

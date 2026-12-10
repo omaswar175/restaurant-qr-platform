@@ -260,9 +260,11 @@
         </div>
     </header>
 
-    {% if message %}
-    <div class="toast">✅ {{ message }}</div>
-    {% endif %}
+    <div id="mgrToastSlot">
+        {% if message %}
+        <div class="toast">✅ {{ message }}</div>
+        {% endif %}
+    </div>
 
     <!-- LIVE TABLE BILLS & EXTRA REQUEST PRICING (MANAGER APPROVAL GATE) -->
     <div class="mgr-card" id="liveBillsMonitor" style="margin-bottom: 28px; border-color:#f59e0b;">
@@ -312,7 +314,7 @@
                                 <div style="font-size:0.82rem; color:#fde68a; font-weight:700; margin-bottom:5px;">
                                     📝 Extra Request: “{{ it.notes }}”
                                 </div>
-                                <form method="POST" style="display:flex; align-items:center; gap:6px; margin:0;">
+                                <form method="POST" class="js-ajax-form" style="display:flex; align-items:center; gap:6px; margin:0;">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="update_extra_charge">
                                     <input type="hidden" name="order_item_id" value="{{ it.id }}">
@@ -337,7 +339,7 @@
                         <span>₹{{ tb.subtotal }}</span>
                     </div>
 
-                    <form method="POST" style="margin:0;">
+                    <form method="POST" class="js-ajax-form" style="margin:0;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="approve_table_bill">
                         <input type="hidden" name="table_id" value="{{ tb.table.id }}">
@@ -424,7 +426,7 @@
                     <strong style="font-size:0.85rem; color:#fca5a5;">🔔 Pending Service Alerts:</strong>
                     {% for a in alerts %}
                     <div style="font-size:0.85rem; color:#fecaca; margin-top:4px;">
-                        • Table {{ a.table.number }} — {{ a.get_alert_type_display }}
+                        - Table {{ a.table.number }} — {{ a.get_alert_type_display }}
                     </div>
                     {% endfor %}
                 </div>
@@ -568,7 +570,7 @@
                         <td>{{ dish.category }}</td>
                         <td>{{ dish.station }}</td>
                         <td>
-                            <form method="POST" style="display:flex; flex-direction:column; gap:6px; margin:0; min-width:230px;">
+                            <form method="POST" class="js-ajax-form" style="display:flex; flex-direction:column; gap:6px; margin:0; min-width:230px;">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="update_menu_item">
                                 <input type="hidden" name="item_id" value="{{ dish.id }}">
@@ -614,18 +616,116 @@
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     let mgrSocket = null;
     let isSyncing = false;
+    let isFormSubmitting = false;
+    let isPointerInBills = false;
+
+    const billsEl = document.getElementById("liveBillsMonitor");
+    if (billsEl) {
+        billsEl.addEventListener("pointerenter", () => { isPointerInBills = true; });
+        billsEl.addEventListener("pointerleave", () => { isPointerInBills = false; });
+        billsEl.addEventListener("focusin", () => { isPointerInBills = true; });
+        billsEl.addEventListener("focusout", () => {
+            setTimeout(() => {
+                if (!billsEl.contains(document.activeElement)) {
+                    isPointerInBills = false;
+                }
+            }, 300);
+        });
+    }
+
+    function applyFreshDocument(html) {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+
+        const freshToast = doc.getElementById("mgrToastSlot");
+        const currentToast = document.getElementById("mgrToastSlot");
+        if (freshToast && currentToast && freshToast.innerHTML.trim()) {
+            currentToast.innerHTML = freshToast.innerHTML;
+        }
+
+        const freshMonitor = doc.getElementById("liveOpsMonitor");
+        const currentMonitor = document.getElementById("liveOpsMonitor");
+        if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
+            currentMonitor.innerHTML = freshMonitor.innerHTML;
+        }
+
+        const freshBills = doc.getElementById("liveBillsMonitor");
+        const currentBills = document.getElementById("liveBillsMonitor");
+        if (freshBills && currentBills && freshBills.innerHTML !== currentBills.innerHTML) {
+            currentBills.innerHTML = freshBills.innerHTML;
+        }
+    }
+
+    // Single-click instant AJAX submission for inline forms (Set Price, Open & Approve Bill, Save Menu Price)
+    document.addEventListener("submit", async (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+
+        if (isFormSubmitting) {
+            e.preventDefault();
+            return;
+        }
+
+        const submitBtn = form.querySelector("button[type='submit'], input[type='submit']");
+
+        if (form.classList.contains("js-ajax-form")) {
+            e.preventDefault();
+            isFormSubmitting = true;
+            const origText = submitBtn ? submitBtn.textContent : "";
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.style.opacity = "0.75";
+                submitBtn.textContent = "⏳ Saving...";
+            }
+
+            try {
+                const formData = new FormData(form);
+                const res = await fetch(form.getAttribute("action") || window.location.href, {
+                    method: "POST",
+                    body: formData,
+                    credentials: "same-origin",
+                });
+                if (res.ok) {
+                    const html = await res.text();
+                    applyFreshDocument(html);
+                    isPointerInBills = false;
+                } else {
+                    form.submit();
+                }
+            } catch (err) {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.style.opacity = "";
+                    submitBtn.textContent = origText;
+                }
+            } finally {
+                isFormSubmitting = false;
+            }
+            return;
+        }
+
+        // Standard full-page forms (Add Table, Add Menu, Delete)
+        isFormSubmitting = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.style.opacity = "0.75";
+            if (submitBtn.tagName === "BUTTON") {
+                submitBtn.textContent = "⏳ Saving...";
+            }
+        }
+    });
 
     async function refreshLiveOpsPanel() {
-        if (isSyncing) return;
-        // Do not overwrite liveBillsMonitor while manager is actively typing a price input
+        if (isSyncing || isFormSubmitting) return;
         const activeEl = document.activeElement;
-        const isTypingInBills = activeEl && activeEl.closest && activeEl.closest("#liveBillsMonitor");
+        const isTypingInBills = isPointerInBills || (activeEl && activeEl.closest && activeEl.closest("#liveBillsMonitor"));
 
         isSyncing = true;
         try {
             const res = await fetch(window.location.href, { cache: "no-store" });
-            if (!res.ok) return;
+            if (!res.ok || isFormSubmitting) return;
             const html = await res.text();
+            if (isFormSubmitting) return;
+
             const doc = new DOMParser().parseFromString(html, "text/html");
 
             const freshMonitor = doc.getElementById("liveOpsMonitor");
@@ -679,7 +779,7 @@
 
     connectManagerWebSocket();
 
-    setInterval(refreshLiveOpsPanel, 3500);
+    setInterval(refreshLiveOpsPanel, 10000);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") refreshLiveOpsPanel();
     });

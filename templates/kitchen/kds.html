@@ -110,6 +110,7 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
+        transition: opacity 0.15s ease;
     }
     .ticket.preparing {
         border-top-color: #3b82f6;
@@ -331,9 +332,9 @@
                     <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 20, this)">20 min</button>
                     <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 30, this)">30 min</button>
                 </div>
-                <button class="btn-start" onclick="startCooking({{ order.id }})">👨‍🍳 Start Cooking</button>
+                <button type="button" class="btn-start" onclick="startCooking({{ order.id }}, this)">👨‍🍳 Start Cooking</button>
                 {% else %}
-                <button class="btn-ready" onclick="markReady({{ order.id }})">✓ Mark Ready to Serve</button>
+                <button type="button" class="btn-ready" onclick="markReady({{ order.id }}, this)">✓ Mark Ready to Serve</button>
                 {% endif %}
             </div>
         </div>
@@ -350,6 +351,7 @@
 <script>
 const selectedEtas = {};
 let audioCtx = null;
+let isMutating = false;
 
 // Live Kitchen TV Clock
 function updateKDSClock() {
@@ -525,26 +527,59 @@ function updateTicketCountPill() {
     }
 }
 
-async function startCooking(orderId) {
-    const mins = selectedEtas[orderId] || 15;
-    await fetch(`/api/order/${orderId}/status/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
-        body: JSON.stringify({ status: "PREPARING", estimated_mins: mins })
-    });
-    syncKdsTickets(false);
+async function startCooking(orderId, btnEl) {
+    if (isMutating) return;
+    isMutating = true;
+    const btn = btnEl || document.querySelector(`#ticket-${orderId} .btn-start`);
+    if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = "0.75";
+        btn.textContent = "⏳ Starting...";
+    }
+
+    try {
+        const mins = selectedEtas[orderId] || 15;
+        await fetch(`/api/order/${orderId}/status/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
+            body: JSON.stringify({ status: "PREPARING", estimated_mins: mins })
+        });
+    } finally {
+        isMutating = false;
+        syncKdsTickets(false);
+    }
 }
 
-async function markReady(orderId) {
-    await fetch(`/api/order/${orderId}/status/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
-        body: JSON.stringify({ status: "READY" })
-    });
-    document.getElementById(`ticket-${orderId}`)?.remove();
-    lastKnownOrderIds.delete(String(orderId));
-    updateTicketCountPill();
-    syncKdsTickets(false);
+async function markReady(orderId, btnEl) {
+    if (isMutating) return;
+    isMutating = true;
+    const ticketEl = document.getElementById(`ticket-${orderId}`);
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.style.opacity = "0.75";
+        btnEl.textContent = "⏳ Marking Ready...";
+    }
+    if (ticketEl) {
+        ticketEl.style.opacity = "0.4";
+    }
+
+    try {
+        const res = await fetch(`/api/order/${orderId}/status/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
+            body: JSON.stringify({ status: "READY" })
+        });
+        if (res.ok) {
+            ticketEl?.remove();
+            lastKnownOrderIds.delete(String(orderId));
+            updateTicketCountPill();
+        } else if (ticketEl) {
+            ticketEl.style.opacity = "1";
+        }
+    } finally {
+        isMutating = false;
+        syncKdsTickets(false);
+    }
 }
 
 setInterval(() => {
@@ -567,12 +602,14 @@ let lastKnownOrderIds = new Set(
 let isSyncing = false;
 
 async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
-    if (isSyncing) return;
+    if (isSyncing || isMutating) return;
     isSyncing = true;
     try {
         const res = await fetch(window.location.href, { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok || isMutating) return;
         const html = await res.text();
+        if (isMutating) return;
+
         const doc = new DOMParser().parseFromString(html, "text/html");
         const freshGrid = doc.getElementById("kdsGrid");
         const currentGrid = document.getElementById("kdsGrid");
@@ -581,10 +618,19 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
         const freshTickets = Array.from(freshGrid.querySelectorAll(".ticket[id^='ticket-']"));
         const newTickets = freshTickets.filter(el => !lastKnownOrderIds.has(el.id.replace("ticket-", "")));
 
-        // Update grid HTML in place WITHOUT reloading the page (preserves unlocked audio!)
         currentGrid.innerHTML = freshGrid.innerHTML;
         lastKnownOrderIds = new Set(freshTickets.map(el => el.id.replace("ticket-", "")));
         updateTicketCountPill();
+
+        // Restore any chosen ETA pills if user had selected one before sync
+        Object.entries(selectedEtas).forEach(([ordId, mins]) => {
+            const container = currentGrid.querySelector(`.eta-pills[data-order="${ordId}"]`);
+            if (container) {
+                container.querySelectorAll(".eta-btn").forEach(b => {
+                    b.classList.toggle("active", b.textContent.trim().startsWith(`${mins} `));
+                });
+            }
+        });
 
         if (newTickets.length > 0) {
             const firstNew = newTickets[0];
@@ -647,9 +693,9 @@ function connectKdsWebSocket() {
 }
 connectKdsWebSocket();
 
-// Silent background sync every 3 seconds without reloading the page
+// Fallback sync every 10 seconds so it never interferes with active button clicks
 setInterval(() => {
     syncKdsTickets(false);
-}, 3000);
+}, 10000);
 </script>
 {% endblock %}

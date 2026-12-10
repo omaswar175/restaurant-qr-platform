@@ -1,7 +1,9 @@
 import base64
 import io
 import json
+import logging
 import math
+import threading
 from decimal import Decimal, InvalidOperation
 import qrcode
 import qrcode.image.svg
@@ -17,6 +19,8 @@ from django.views.decorators.http import require_POST
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from .models import DiningTable, MenuItem, Order, OrderItem, ServiceAlert, WaitlistEntry
+
+logger = logging.getLogger(__name__)
 
 
 def is_manager(user):
@@ -80,12 +84,21 @@ def safe_decimal(val, default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=
         return default
 
 
+def _send_channel_payload(payload):
+    try:
+        channel_layer = get_channel_layer()
+        if channel_layer is not None:
+            async_to_sync(channel_layer.group_send)(
+                "restaurant_live",
+                {"type": "broadcast_event", "payload": payload},
+            )
+    except Exception as exc:
+        logger.warning("WebSocket broadcast skipped: %s", exc)
+
+
 def broadcast_live(payload):
-    channel_layer = get_channel_layer()
-    async_to_sync(channel_layer.group_send)(
-        "restaurant_live",
-        {"type": "broadcast_event", "payload": payload},
-    )
+    """Fire-and-forget WebSocket broadcast so HTTP responses never block on Redis/Channels."""
+    threading.Thread(target=_send_channel_payload, args=(payload,), daemon=True).start()
 
 
 def parse_customizations_input(raw_value):
@@ -372,7 +385,7 @@ def qr_print_sheet(request):
 
 @require_POST
 def api_place_order(request, table_slug):
-    if is_rate_limited(request, f"order:{table_slug}", limit=8, window_secs=60):
+    if is_rate_limited(request, f"order:{table_slug}", limit=12, window_secs=60):
         return JsonResponse({"error": "Too many orders submitted. Please wait a moment."}, status=429)
 
     table = get_object_or_404(DiningTable, slug=table_slug)
@@ -405,6 +418,8 @@ def api_place_order(request, table_slug):
         return JsonResponse({"error": "Cart is empty or invalid."}, status=400)
 
     allowed_spices = {"Mild", "Medium", "Spicy"}
+    item_ids = [safe_int(e.get("id"), default=0, min_val=0, max_val=999999) for e in items_data if isinstance(e, dict)]
+    menu_map = MenuItem.objects.filter(id__in=item_ids, is_available=True).in_bulk()
 
     with transaction.atomic():
         order = Order.objects.create(table=table, status="PENDING", bill_approved=False)
@@ -414,7 +429,11 @@ def api_place_order(request, table_slug):
         for entry in items_data:
             if not isinstance(entry, dict) or "id" not in entry:
                 continue
-            menu_item = get_object_or_404(MenuItem, id=entry["id"], is_available=True)
+            item_id = safe_int(entry.get("id"), default=0, min_val=0, max_val=999999)
+            menu_item = menu_map.get(item_id)
+            if not menu_item:
+                continue
+
             qty = safe_int(entry.get("qty", 1), default=1, min_val=1, max_val=30)
             spice = str(entry.get("spice", "Medium"))
             if spice not in allowed_spices:
@@ -422,7 +441,6 @@ def api_place_order(request, table_slug):
             portion = str(entry.get("portion", "Regular"))[:20]
             guest_note = str(entry.get("notes", "")).strip()[:200]
 
-            # SECURITY: Never trust client customization prices — match against MenuItem.customizations on server
             allowed_addons = {
                 str(opt.get("name", "")).strip(): safe_decimal(opt.get("price", 0))
                 for opt in (menu_item.customizations or [])
@@ -781,7 +799,6 @@ def manager_dashboard(request):
         .order_by("table__number", "created_at")
     )
 
-    # Group active unpaid orders by table for the Manager Live Billing & Extra Charge Panel
     table_bills_map = {}
     for o in active_orders:
         t_id = o.table.id

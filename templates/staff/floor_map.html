@@ -249,12 +249,12 @@
             {% endfor %}
         </section>
 
-        <div class="side-stack">
+        <div class="side-stack" id="floorSideStack">
             <!-- FIRST-COME, FIRST-SERVED WAITING LIST QUEUE -->
             <section class="waitlist-card">
                 <h3>👨‍👩‍👧‍👦 Waiting List — First-Come, First-Served (<span id="wlCountLabel">{{ waitlist|length }}</span>)</h3>
 
-                <form method="POST">
+                <form method="POST" class="js-floor-form">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="add_waitlist">
                     <div class="wl-form-grid">
@@ -287,7 +287,7 @@
                         {% endif %}
 
                         <div class="seat-row">
-                            <form method="POST" style="display:flex; gap:6px; flex:1; margin:0;">
+                            <form method="POST" class="js-floor-form" style="display:flex; gap:6px; flex:1; margin:0;">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="seat_waitlist">
                                 <input type="hidden" name="entry_id" value="{{ entry.id }}">
@@ -302,7 +302,7 @@
                                 <button type="submit" class="btn-seat" {% if not available_tables %}disabled style="opacity:0.5;"{% endif %}>Seat</button>
                             </form>
 
-                            <form method="POST" style="margin:0;">
+                            <form method="POST" class="js-floor-form" style="margin:0;">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="cancel_waitlist">
                                 <input type="hidden" name="entry_id" value="{{ entry.id }}">
@@ -326,7 +326,7 @@
                             <strong>Table {{ alert.table.number }}</strong>
                             <p>{{ alert.get_alert_type_display }}</p>
                         </div>
-                        <button class="btn-resolve" onclick="resolveAlert({{ alert.id }})">Done</button>
+                        <button type="button" class="btn-resolve" onclick="resolveAlert({{ alert.id }})">Done</button>
                     </div>
                     {% empty %}
                     <p id="noAlertsMsg">All tables served — no pending alerts.</p>
@@ -367,6 +367,22 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     let floorSocket = null;
     let isSyncing = false;
+    let isSubmittingFloorForm = false;
+    let isPointerInSidebar = false;
+
+    const sideStack = document.getElementById("floorSideStack");
+    if (sideStack) {
+        sideStack.addEventListener("pointerenter", () => { isPointerInSidebar = true; });
+        sideStack.addEventListener("pointerleave", () => { isPointerInSidebar = false; });
+        sideStack.addEventListener("focusin", () => { isPointerInSidebar = true; });
+        sideStack.addEventListener("focusout", () => {
+            setTimeout(() => {
+                if (!sideStack.contains(document.activeElement)) {
+                    isPointerInSidebar = false;
+                }
+            }, 300);
+        });
+    }
 
     function patchBlockIfChanged(doc, id) {
         const fresh = doc.getElementById(id);
@@ -376,26 +392,76 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
         }
     }
 
+    function applyFloorDocument(html, forceSidebar = false) {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+
+        patchBlockIfChanged(doc, "floorKpiBar");
+        patchBlockIfChanged(doc, "floorWaitBanner");
+        patchBlockIfChanged(doc, "floorTablesGrid");
+
+        const activeTag = document.activeElement?.tagName;
+        const isInteracting = !forceSidebar && (
+            isPointerInSidebar || activeTag === "SELECT" || activeTag === "INPUT"
+        );
+
+        if (!isInteracting) {
+            patchBlockIfChanged(doc, "wlCountLabel");
+            patchBlockIfChanged(doc, "waitlistQueueContainer");
+            patchBlockIfChanged(doc, "alertsFeed");
+        }
+    }
+
+    // Instant single-click AJAX submission for Seat, Cancel, and Walk-in Queue forms
+    document.addEventListener("submit", async (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement) || !form.classList.contains("js-floor-form")) return;
+
+        e.preventDefault();
+        if (isSubmittingFloorForm) return;
+        isSubmittingFloorForm = true;
+
+        const submitBtn = form.querySelector("button[type='submit']");
+        const origText = submitBtn ? submitBtn.textContent : "";
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.style.opacity = "0.75";
+            submitBtn.textContent = "⏳...";
+        }
+
+        try {
+            const formData = new FormData(form);
+            const res = await fetch(form.getAttribute("action") || window.location.href, {
+                method: "POST",
+                body: formData,
+                credentials: "same-origin",
+            });
+            if (res.ok) {
+                const html = await res.text();
+                applyFloorDocument(html, true);
+                isPointerInSidebar = false;
+            } else {
+                form.submit();
+            }
+        } catch (err) {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.style.opacity = "";
+                submitBtn.textContent = origText;
+            }
+        } finally {
+            isSubmittingFloorForm = false;
+        }
+    });
+
     async function refreshFloorMonitor() {
-        if (isSyncing) return;
+        if (isSyncing || isSubmittingFloorForm) return;
         isSyncing = true;
         try {
             const res = await fetch(window.location.href, { cache: "no-store" });
-            if (!res.ok) return;
+            if (!res.ok || isSubmittingFloorForm) return;
             const html = await res.text();
-            const doc = new DOMParser().parseFromString(html, "text/html");
-
-            patchBlockIfChanged(doc, "floorKpiBar");
-            patchBlockIfChanged(doc, "floorWaitBanner");
-            patchBlockIfChanged(doc, "floorTablesGrid");
-            patchBlockIfChanged(doc, "alertsFeed");
-
-            // Update waitlist count & queue only if staff is not actively selecting a seat dropdown
-            const activeTag = document.activeElement?.tagName;
-            if (activeTag !== "SELECT" && activeTag !== "INPUT") {
-                patchBlockIfChanged(doc, "wlCountLabel");
-                patchBlockIfChanged(doc, "waitlistQueueContainer");
-            }
+            if (isSubmittingFloorForm) return;
+            applyFloorDocument(html, false);
         } catch (err) {
             console.warn("Floor sync error:", err);
         } finally {
@@ -424,7 +490,7 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
                     }
                 }
 
-                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "WAITLIST_UPDATE", "NEW_ALERT", "ALERT_RESOLVED"].includes(evt)) {
+                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "WAITLIST_UPDATE", "WAITER_ALERT", "NEW_ALERT", "ALERT_RESOLVED"].includes(evt)) {
                     refreshFloorMonitor();
                 }
             } catch (err) {}
@@ -443,8 +509,8 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
 
     connectFloorWebSocket();
 
-    // Silent background sync every 3 seconds across desktop & mobile
-    setInterval(refreshFloorMonitor, 3000);
+    // Fallback sync every 10 seconds so it never steals clicks on dropdowns or buttons
+    setInterval(refreshFloorMonitor, 10000);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") refreshFloorMonitor();
     });
