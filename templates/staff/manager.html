@@ -176,7 +176,7 @@
     }
     .menu-table {
         width: 100%;
-        min-width: 680px;
+        min-width: 760px;
         border-collapse: collapse;
         margin-top: 12px;
     }
@@ -184,6 +184,7 @@
         padding: 12px 10px;
         border-bottom: 1px solid #334155;
         text-align: left;
+        vertical-align: top;
     }
     .menu-table th {
         color: #94a3b8;
@@ -274,7 +275,12 @@
                         </span>
                     </div>
                     <div style="color:#94a3b8; font-size:0.84rem; margin-top:3px;">
-                        {% for it in o.items.all %}{{ it.quantity }}× {{ it.menu_item.name }} ({{ it.spice_level }}){% if not forloop.last %}, {% endif %}{% endfor %}
+                        {% for it in o.items.all %}
+                            {{ it.quantity }}× {{ it.menu_item.name }} ({{ it.spice_level }})
+                            {% if it.selected_customizations %}[{% for c in it.selected_customizations %}+{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}]{% endif %}
+                            {% if it.notes %}<em style="color:#fde68a;">“{{ it.notes }}”</em>{% endif %}
+                            {% if not forloop.last %}, {% endif %}
+                        {% endfor %}
                     </div>
                 </div>
                 {% empty %}
@@ -382,6 +388,7 @@
                     </div>
                 </div>
                 <input type="text" name="description" class="mgr-input" placeholder="Short description (e.g., Chargrilled cottage cheese in rich tomato gravy)">
+                <input type="text" name="customizations" class="mgr-input" placeholder="Extra Add-ons (default ₹0 if no price): e.g. Extra Curry, Extra Pav:25, Extra Cheese:40">
                 <input type="url" name="image_url" class="mgr-input" placeholder="Dish Photo URL (optional — paste direct image link for 3D platter)">
                 <div style="display:flex; gap:18px; flex-wrap:wrap; margin:6px 0 14px;">
                     <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
@@ -425,7 +432,7 @@
                         <th>Dish</th>
                         <th>Category</th>
                         <th>KDS Station</th>
-                        <th>Price</th>
+                        <th>Price & Add-ons (Edit Anytime)</th>
                         <th>3D Platter</th>
                         <th>Action</th>
                     </tr>
@@ -439,7 +446,22 @@
                         </td>
                         <td>{{ dish.category }}</td>
                         <td>{{ dish.station }}</td>
-                        <td>₹{{ dish.price }}</td>
+                        <td>
+                            <form method="POST" style="display:flex; flex-direction:column; gap:6px; margin:0; min-width:230px;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="update_menu_item">
+                                <input type="hidden" name="item_id" value="{{ dish.id }}">
+                                <div style="display:flex; gap:6px; align-items:center;">
+                                    <span style="color:#94a3b8; font-weight:700;">₹</span>
+                                    <input type="number" step="0.01" name="price" value="{{ dish.price }}" class="mgr-input" style="margin:0; padding:6px 8px; width:95px;" required>
+                                    <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.78rem;">Save</button>
+                                </div>
+                                <input type="text" name="customizations"
+                                       value="{% for opt in dish.customizations %}{{ opt.name }}{% if opt.price and opt.price > 0 %}:{{ opt.price }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}"
+                                       placeholder="Add-ons: Extra Curry, Cheese:40"
+                                       class="mgr-input" style="margin:0; padding:5px 8px; font-size:0.78rem;">
+                            </form>
+                        </td>
                         <td>
                             <form method="POST" style="margin:0;">
                                 {% csrf_token %}

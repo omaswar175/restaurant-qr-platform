@@ -89,7 +89,7 @@ def broadcast_live(payload):
 
 
 def parse_customizations_input(raw_value):
-    """Accept JSON list or shorthand like 'Half:160, Full:280, Extra Cheese:40'."""
+    """Accept JSON list or shorthand like 'Extra Curry, Extra Pav:25, Extra Cheese:40'."""
     if not raw_value:
         return []
     raw_value = raw_value.strip()
@@ -166,7 +166,6 @@ def customer_waitlist(request):
         return redirect("customer_waitlist")
 
     entry = None
-    # Prevent IDOR: only honor ticket IDs stored in this browser's session
     session_ticket_id = request.session.get("waitlist_ticket_id")
 
     if request.method == "POST":
@@ -419,6 +418,7 @@ def api_place_order(request, table_slug):
             if spice not in allowed_spices:
                 spice = "Medium"
             portion = str(entry.get("portion", "Regular"))[:20]
+            guest_note = str(entry.get("notes", "")).strip()[:200]
 
             # SECURITY: Never trust client customization prices — match against MenuItem.customizations on server
             allowed_addons = {
@@ -444,6 +444,7 @@ def api_place_order(request, table_slug):
                 spice_level=spice,
                 portion=portion,
                 selected_customizations=validated_customs,
+                notes=guest_note,
             )
             total += order_item.subtotal()
             serialized_items.append({
@@ -452,6 +453,7 @@ def api_place_order(request, table_slug):
                 "spice": spice,
                 "portion": portion,
                 "customizations": validated_customs,
+                "notes": guest_note,
                 "station": menu_item.station,
             })
 
@@ -692,6 +694,15 @@ def manager_dashboard(request):
                     is_available=True,
                 )
                 message = f"'{name}' added to the live menu!"
+
+        elif action == "update_menu_item":
+            item = get_object_or_404(MenuItem, id=request.POST.get("item_id"))
+            new_price = safe_decimal(request.POST.get("price"), default=item.price, min_val=Decimal("1.00"))
+            new_customs = parse_customizations_input(request.POST.get("customizations", ""))
+            item.price = new_price
+            item.customizations = new_customs
+            item.save(update_fields=["price", "customizations"])
+            message = f"Updated '{item.name}' price & add-on options!"
 
         elif action == "toggle_featured":
             item = get_object_or_404(MenuItem, id=request.POST.get("item_id"))

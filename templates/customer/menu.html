@@ -212,6 +212,43 @@
         color: #ffffff;
     }
 
+    /* DISH EXTRAS & NOTE CONTROLS */
+    .addon-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+    }
+    .addon-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #0f172a;
+        cursor: pointer;
+        user-select: none;
+    }
+    .addon-chip input[type="checkbox"] {
+        accent-color: #059669;
+        margin: 0;
+    }
+    .dish-note-input {
+        width: 100%;
+        margin-top: 8px;
+        padding: 6px 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 0.8rem;
+        box-sizing: border-box;
+        background: #f8fafc;
+        color: #0f172a;
+    }
+
     /* MULTI-GENERATIONAL TABLE PLAY HUB */
     .game-modal {
         width: min(96vw, 490px);
@@ -563,6 +600,26 @@
                     <span>• ⏱ {{ item.prep_time_mins }}m</span>
                     {% if item.allergens %}<span class="allergen">⚠ {{ item.allergens }}</span>{% endif %}
                 </div>
+
+                {% if item.customizations %}
+                <div class="addon-chips">
+                    {% for opt in item.customizations %}
+                    <label class="addon-chip">
+                        <input type="checkbox"
+                               class="addon-cb-{{ item.id }}"
+                               data-name="{{ opt.name }}"
+                               data-price="{{ opt.price|default:0 }}">
+                        <span>+ {{ opt.name }}{% if opt.price and opt.price > 0 %} (+₹{{ opt.price }}){% endif %}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <input type="text"
+                       id="note-{{ item.id }}"
+                       class="dish-note-input"
+                       maxlength="120"
+                       placeholder="Extra request (e.g. Extra curry, less spicy) — Free">
             </div>
             <div class="dish-actions">
                 <select id="spice-{{ item.id }}" class="spice-select">
@@ -570,7 +627,7 @@
                     <option value="Medium" selected>Medium</option>
                     <option value="Spicy">Spicy 🔥</option>
                 </select>
-                <button class="btn-add" onclick="addToCart({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }})">+ Add</button>
+                <button class="btn-add" onclick="addDishWithExtras({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }})">+ Add</button>
             </div>
         </article>
         {% empty %}
@@ -740,8 +797,31 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}?v=3"></script>
+<script src="{% static 'js/cart.js' %}?v=4"></script>
 <script>
+// Collect selected add-ons + free extra request note and add to cart
+window.addDishWithExtras = function (itemId, name, basePrice) {
+    const selectedCustomizations = [];
+    document.querySelectorAll(`.addon-cb-${itemId}:checked`).forEach(cb => {
+        selectedCustomizations.push({
+            name: cb.dataset.name,
+            price: parseFloat(cb.dataset.price || "0") || 0
+        });
+        cb.checked = false;
+    });
+
+    const noteInput = document.getElementById(`note-${itemId}`);
+    const noteText = noteInput ? noteInput.value.trim() : "";
+    if (noteInput) noteInput.value = "";
+
+    if (typeof addToCart === "function") {
+        addToCart(itemId, name, basePrice, {
+            customizations: selectedCustomizations,
+            notes: noteText
+        });
+    }
+};
+
 // Menu Category + Dedicated Non-Veg Section Filter
 window.filterMenu = function (category, btn) {
     document.querySelectorAll(".category-tabs .tab").forEach(t => t.classList.remove("active"));

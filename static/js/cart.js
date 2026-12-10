@@ -1,4 +1,4 @@
-const cart = {}; // key: `${id}_${spice}` -> { id, name, price, spice, qty }
+const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, qty }
 
 // Inject Swiggy Stepper & Cart Drawer styles
 (function injectSwiggyStyles() {
@@ -77,6 +77,7 @@ const cart = {}; // key: `${id}_${spice}` -> { id, name, price, spice, qty }
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 10px;
             padding: 10px 0;
             border-bottom: 1px dashed #e2e8f0;
         }
@@ -93,6 +94,22 @@ const cart = {}; // key: `${id}_${spice}` -> { id, name, price, spice, qty }
     `;
     document.head.appendChild(style);
 })();
+
+function escapeHtml(str) {
+    return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function buildCartKey(id, spice, customizations, notes) {
+    const addonSig = (customizations || [])
+        .map((c) => `${c.name}:${Number(c.price || 0)}`)
+        .sort()
+        .join("|");
+    return `${id}_${spice}_${addonSig}_${(notes || "").trim()}`;
+}
 
 document.addEventListener("DOMContentLoaded", () => {
     // 1. Create Slide-Up Cart Drawer
@@ -122,7 +139,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!spiceSelect || !addBtn) return;
 
         const id = spiceSelect.id.replace("spice-", "");
-        const match = addBtn.getAttribute("onclick").match(/addToCart\(\d+,\s*'([^']*)',\s*([\d.]+)\)/);
+        const onclickAttr = addBtn.getAttribute("onclick") || "";
+        const match = onclickAttr.match(/add(?:DishWithExtras|ToCart)\(\d+,\s*'([^']*)',\s*([\d.]+)\)/);
         const name = match ? match[1] : "Dish";
         const price = match ? parseFloat(match[2]) : 0;
 
@@ -138,10 +156,19 @@ document.addEventListener("DOMContentLoaded", () => {
         actions.appendChild(stepper);
 
         stepper.querySelector(".step-minus").addEventListener("click", () => {
-            updateCartQty(id, name, price, spiceSelect.value, -1);
+            const matchingKeys = Object.keys(cart).filter(
+                (k) => cart[k].id === parseInt(id, 10) && cart[k].spice === spiceSelect.value
+            );
+            if (matchingKeys.length > 0) {
+                adjustCartKeyQty(matchingKeys[matchingKeys.length - 1], -1);
+            }
         });
         stepper.querySelector(".step-plus").addEventListener("click", () => {
-            updateCartQty(id, name, price, spiceSelect.value, 1);
+            if (typeof window.addDishWithExtras === "function") {
+                window.addDishWithExtras(parseInt(id, 10), name, price);
+            } else {
+                addToCart(id, name, price);
+            }
         });
 
         spiceSelect.addEventListener("change", renderCartUI);
@@ -155,17 +182,35 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 
-function addToCart(id, name, price) {
+function addToCart(id, name, price, extras = {}) {
     const spiceEl = document.getElementById(`spice-${id}`);
-    const spice = spiceEl ? spiceEl.value : "Medium";
-    updateCartQty(id, name, price, spice, 1);
+    const spice = extras.spice || (spiceEl ? spiceEl.value : "Medium");
+    const customizations = Array.isArray(extras.customizations) ? extras.customizations : [];
+    const notes = (extras.notes || "").trim();
+
+    const addonSum = customizations.reduce((sum, opt) => sum + (parseFloat(opt.price || 0) || 0), 0);
+    const basePrice = parseFloat(price) || 0;
+    const unitPrice = basePrice + addonSum;
+    const key = buildCartKey(id, spice, customizations, notes);
+
+    if (!cart[key]) {
+        cart[key] = {
+            id: parseInt(id, 10),
+            name,
+            basePrice,
+            unitPrice,
+            spice,
+            customizations,
+            notes,
+            qty: 0,
+        };
+    }
+    cart[key].qty += 1;
+    renderCartUI();
 }
 
-function updateCartQty(id, name, price, spice, delta) {
-    const key = `${id}_${spice}`;
-    if (!cart[key]) {
-        cart[key] = { id: parseInt(id, 10), name, price: parseFloat(price), spice, qty: 0 };
-    }
+function adjustCartKeyQty(key, delta) {
+    if (!cart[key]) return;
     cart[key].qty += delta;
     if (cart[key].qty <= 0) {
         delete cart[key];
@@ -200,14 +245,15 @@ function renderCartUI() {
         const stepper = actions.querySelector(".swiggy-stepper");
         if (!spiceSelect || !addBtn || !stepper) return;
 
-        const id = spiceSelect.id.replace("spice-", "");
-        const key = `${id}_${spiceSelect.value}`;
-        const entry = cart[key];
+        const id = parseInt(spiceSelect.id.replace("spice-", ""), 10);
+        const totalForSpice = Object.values(cart)
+            .filter((item) => item.id === id && item.spice === spiceSelect.value)
+            .reduce((sum, item) => sum + item.qty, 0);
 
-        if (entry && entry.qty > 0) {
+        if (totalForSpice > 0) {
             addBtn.style.display = "none";
             stepper.style.display = "inline-flex";
-            stepper.querySelector(".step-qty").textContent = entry.qty;
+            stepper.querySelector(".step-qty").textContent = totalForSpice;
         } else {
             stepper.style.display = "none";
             addBtn.style.display = "";
@@ -220,17 +266,29 @@ function renderCartUI() {
     const listEl = document.getElementById("drawerItemsList");
     if (listEl) listEl.innerHTML = "";
 
-    Object.values(cart).forEach((item) => {
+    Object.entries(cart).forEach(([key, item]) => {
         totalQty += item.qty;
-        totalAmount += item.price * item.qty;
+        totalAmount += item.unitPrice * item.qty;
 
         if (listEl) {
+            const addonLabels = (item.customizations || []).map((c) =>
+                c.price > 0 ? `+${escapeHtml(c.name)} (+₹${Number(c.price).toFixed(0)})` : `+${escapeHtml(c.name)}`
+            );
+            const noteHtml = item.notes
+                ? `<div style="font-size:0.78rem; color:#b45309; font-weight:600; margin-top:2px;">📝 “${escapeHtml(item.notes)}”</div>`
+                : "";
+            const addonsHtml = addonLabels.length
+                ? `<div style="font-size:0.78rem; color:#047857; font-weight:600; margin-top:2px;">${addonLabels.join(", ")}</div>`
+                : "";
+
             const row = document.createElement("div");
             row.className = "drawer-item";
             row.innerHTML = `
                 <div>
-                    <div style="font-weight:700;">${item.name}</div>
-                    <small style="color:#64748b;">Spice: ${item.spice} • ₹${item.price.toFixed(2)} each</small>
+                    <div style="font-weight:700;">${escapeHtml(item.name)}</div>
+                    <small style="color:#64748b;">Spice: ${escapeHtml(item.spice)} • ₹${item.unitPrice.toFixed(2)} each</small>
+                    ${addonsHtml}
+                    ${noteHtml}
                 </div>
                 <div class="swiggy-stepper">
                     <button type="button" class="d-minus">−</button>
@@ -238,8 +296,8 @@ function renderCartUI() {
                     <button type="button" class="d-plus">+</button>
                 </div>
             `;
-            row.querySelector(".d-minus").onclick = () => updateCartQty(item.id, item.name, item.price, item.spice, -1);
-            row.querySelector(".d-plus").onclick = () => updateCartQty(item.id, item.name, item.price, item.spice, 1);
+            row.querySelector(".d-minus").onclick = () => adjustCartKeyQty(key, -1);
+            row.querySelector(".d-plus").onclick = () => adjustCartKeyQty(key, 1);
             listEl.appendChild(row);
         }
     });
@@ -257,19 +315,6 @@ function renderCartUI() {
         cartBar?.classList.add("hidden");
         toggleCartDrawer(false);
     }
-}
-
-function filterMenu(category, btnEl) {
-    document.querySelectorAll(".category-tabs .tab").forEach((t) => t.classList.remove("active"));
-    if (btnEl) btnEl.classList.add("active");
-
-    document.querySelectorAll(".dish-card").forEach((card) => {
-        if (category === "ALL" || card.dataset.category === category) {
-            card.style.display = "";
-        } else {
-            card.style.display = "none";
-        }
-    });
 }
 
 function getCookie(name) {

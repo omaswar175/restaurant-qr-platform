@@ -141,7 +141,7 @@
 
     .ticket-item-row {
         display: flex;
-        align-items: baseline;
+        align-items: flex-start;
         gap: 8px;
         margin: 10px 0;
         font-size: clamp(1rem, 1.2vw, 1.25rem);
@@ -157,11 +157,37 @@
         font-weight: 800;
         text-transform: uppercase;
         white-space: nowrap;
+        margin-top: 2px;
     }
     .spice-tag {
         color: #fca5a5;
         font-weight: 700;
         font-size: 0.9em;
+    }
+    .ticket-addons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 5px;
+    }
+    .ticket-addon-badge {
+        background: #064e3b;
+        color: #6ee7b7;
+        border: 1px solid #10b981;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 800;
+    }
+    .ticket-note-box {
+        margin-top: 5px;
+        background: #451a03;
+        border-left: 3px solid #f59e0b;
+        color: #fde68a;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        font-weight: 700;
     }
 
     .eta-pills {
@@ -248,7 +274,7 @@
             <button type="button" id="audioToggleBtn" class="btn-audio" onclick="toggleKitchenAudio()">
                 🔇 Voice Alerts OFF (Tap to Turn ON)
             </button>
-            <button type="button" class="btn-test-sound" onclick="announceNewOrder('5', [{qty: 2, name: 'Butter Chicken', spice: 'Medium'}, {qty: 3, name: 'Garlic Naan', spice: 'Spicy'}], null, true)">
+            <button type="button" class="btn-test-sound" onclick="announceNewOrder('5', [{qty: 2, name: 'Butter Chicken', spice: 'Medium', customizations: [{name: 'Extra Curry'}], notes: 'Less oil'}], null, true)">
                 🔊 Test Alert
             </button>
             <button type="button" id="fullscreenBtn" class="btn-fullscreen" onclick="toggleTVFullscreen()">
@@ -277,9 +303,21 @@
                 {% for item in order.items.all %}
                 <div class="ticket-item-row">
                     <span class="station-tag">{{ item.menu_item.station }}</span>
-                    <div>
-                        <strong>{{ item.quantity }}× {{ item.menu_item.name }}</strong>
-                        <span class="spice-tag">({{ item.spice_level }})</span>
+                    <div style="flex:1;">
+                        <div>
+                            <strong>{{ item.quantity }}× {{ item.menu_item.name }}</strong>
+                            <span class="spice-tag">({{ item.spice_level }})</span>
+                        </div>
+                        {% if item.selected_customizations %}
+                        <div class="ticket-addons">
+                            {% for opt in item.selected_customizations %}
+                            <span class="ticket-addon-badge">+ {{ opt.name }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if item.notes %}
+                        <div class="ticket-note-box">📝 {{ item.notes }}</div>
+                        {% endif %}
                     </div>
                 </div>
                 {% endfor %}
@@ -421,7 +459,11 @@ function formatSpokenOrder(tableNumber, items) {
         const qty = i.qty || 1;
         const name = i.name || "dish";
         const spice = i.spice ? `, ${i.spice} spice` : "";
-        return `${qty} ${name}${spice}`;
+        const addons = Array.isArray(i.customizations) && i.customizations.length
+            ? `, with ${i.customizations.map(c => c.name || c).join(", ")}`
+            : "";
+        const note = i.notes ? `, note: ${i.notes}` : "";
+        return `${qty} ${name}${spice}${addons}${note}`;
     });
     const spokenList = parts.length > 1
         ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`
@@ -553,10 +595,17 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
                 const strongText = row.querySelector("strong")?.textContent || "";
                 const m = strongText.match(/^(\d+)×\s*(.+)$/);
                 const spice = (row.querySelector(".spice-tag")?.textContent || "").replace(/[()]/g, "").trim();
+                const addons = Array.from(row.querySelectorAll(".ticket-addon-badge")).map(b => ({
+                    name: b.textContent.replace(/^\+\s*/, "").trim()
+                }));
+                const noteEl = row.querySelector(".ticket-note-box");
+                const notes = noteEl ? noteEl.textContent.replace(/^📝\s*/, "").trim() : "";
                 return {
                     qty: m ? parseInt(m[1], 10) : 1,
                     name: m ? m[2].trim() : strongText.trim(),
-                    spice
+                    spice,
+                    customizations: addons,
+                    notes
                 };
             });
             announceNewOrder(tableNum, parsedItems.length ? parsedItems : (wsFallbackData?.items || []));
