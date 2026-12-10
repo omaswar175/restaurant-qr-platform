@@ -32,7 +32,7 @@
     {% elif entry and entry.status == "WAITING" %}
     <section class="bill-card" style="text-align:center;">
         <span style="background:#fef3c7; color:#92400e; padding:4px 12px; border-radius:999px; font-weight:800; font-size:0.82rem;">
-            LIVE QUEUE TICKET #{{ entry.id }}
+            LIVE QUEET TICKET #{{ entry.id }}
         </span>
         <h2 style="margin:12px 0 4px;">{{ entry.guest_name }}</h2>
         <p style="color:#64748b; margin:0 0 16px;">Party of <strong>{{ entry.party_size }} Members</strong> (including you)</p>
@@ -63,11 +63,11 @@
             Currently <strong>{{ total_waiting }}</strong> {% if total_waiting == 1 %}family{% else %}families{% endif %} ahead • Est. wait <strong>~{{ est_wait_mins }} mins</strong>.
         </p>
 
-        <form method="POST">
+        <form method="POST" id="waitlistJoinForm">
             {% csrf_token %}
             <label style="display:block; margin-bottom:12px; font-weight:600;">
                 Your Name
-                <input type="text" name="guest_name" placeholder="e.g., Ram " required
+                <input type="text" name="guest_name" placeholder="e.g., Ram" required
                        style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
             </label>
 
@@ -83,7 +83,7 @@
                        style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
             </label>
 
-            <button type="submit" class="btn-primary full-width">Get My Queue Number →</button>
+            <button type="submit" id="waitlistSubmitBtn" class="btn-primary full-width">Get My Queue Number →</button>
         </form>
     </section>
     {% endif %}
@@ -92,13 +92,41 @@
 
 {% block extra_js %}
 <script>
+const joinForm = document.getElementById("waitlistJoinForm");
+if (joinForm) {
+    joinForm.addEventListener("submit", (e) => {
+        if (joinForm.dataset.submitted === "true") {
+            e.preventDefault();
+            return;
+        }
+        joinForm.dataset.submitted = "true";
+        const btn = document.getElementById("waitlistSubmitBtn");
+        if (btn) {
+            btn.disabled = true;
+            btn.style.opacity = "0.75";
+            btn.textContent = "⏳ Getting Queue Number...";
+        }
+    });
+}
+
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
-const wlGuestSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
-wlGuestSocket.onmessage = (e) => {
-    const data = JSON.parse(e.data);
-    if (data.event === "WAITLIST_UPDATE" || data.event === "TABLE_UPDATE") {
-        window.location.reload();
-    }
-};
+function connectWaitlistSocket() {
+    const wlGuestSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+    wlGuestSocket.onmessage = (e) => {
+        try {
+            const data = JSON.parse(e.data);
+            if (data.event === "WAITLIST_UPDATE" || data.event === "TABLE_UPDATE") {
+                window.location.reload();
+            }
+        } catch (err) {}
+    };
+    wlGuestSocket.onclose = () => {
+        setTimeout(connectWaitlistSocket, 2000);
+    };
+    wlGuestSocket.onerror = () => {
+        wlGuestSocket.close();
+    };
+}
+connectWaitlistSocket();
 </script>
 {% endblock %}

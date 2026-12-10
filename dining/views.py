@@ -182,6 +182,15 @@ def customer_waitlist(request):
     session_ticket_id = request.session.get("waitlist_ticket_id")
 
     if request.method == "POST":
+        # 1. If this browser session already has an active WAITING ticket, return it without creating duplicates
+        if session_ticket_id:
+            existing_session_entry = WaitlistEntry.objects.filter(
+                id=session_ticket_id,
+                status="WAITING",
+            ).first()
+            if existing_session_entry:
+                return redirect("customer_waitlist")
+
         if is_rate_limited(request, "waitlist_join", limit=5, window_secs=120):
             return JsonResponse({"error": "Too many waitlist requests. Please wait a minute."}, status=429)
 
@@ -189,6 +198,22 @@ def customer_waitlist(request):
         phone = request.POST.get("phone", "").strip()[:20]
         party_size = safe_int(request.POST.get("party_size"), default=2, min_val=1, max_val=20)
         if guest_name:
+            # 2. Deduplicate repeated taps with identical name/party/phone within 5 minutes
+            recent_cutoff = timezone.now() - timezone.timedelta(minutes=5)
+            dup_qs = WaitlistEntry.objects.filter(
+                status="WAITING",
+                guest_name__iexact=guest_name,
+                party_size=party_size,
+                created_at__gte=recent_cutoff,
+            )
+            if phone:
+                dup_qs = dup_qs.filter(phone=phone)
+
+            existing_dup = dup_qs.first()
+            if existing_dup:
+                request.session["waitlist_ticket_id"] = existing_dup.id
+                return redirect("customer_waitlist")
+
             entry = WaitlistEntry.objects.create(
                 guest_name=guest_name,
                 phone=phone,
