@@ -555,7 +555,7 @@
         {% for order in active_orders %}
         <div class="tracker-row" id="cust-order-{{ order.id }}" style="padding:8px 0; border-bottom:1px dashed #cbd5e1;">
             <div>
-                <div><strong>Order #{{ order.id }}</strong> — <span class="order-status-text">
+                <div><strong>Order #{{ order.token_number }}</strong> — <span class="order-status-text">
                     {% if order.status == 'PREPARING' %}
                         🔥 Chef is cooking ({{ order.estimated_mins|default:15 }} mins)
                     {% elif order.status == 'READY' or order.status == 'SERVED' %}

@@ -294,7 +294,7 @@
                     {% for ord in tb.orders %}
                     <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed #334155;">
                         <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-bottom:6px;">
-                            <span>Order #{{ ord.id }} • {{ ord.get_status_display }}</span>
+                            <span>Order #{{ ord.token_number }} • {{ ord.get_status_display }}</span>
                             <span>₹{{ ord.total_amount }}</span>
                         </div>
 
@@ -471,7 +471,7 @@
                 {% for o in active_orders %}
                 <div style="padding:8px 0; border-bottom:1px dashed #334155; font-size:0.9rem;">
                     <div style="display:flex; justify-content:space-between;">
-                        <span><strong>Table {{ o.table.number }} • #{{ o.id }}</strong></span>
+                        <span><strong>Table {{ o.table.number }} • #{{ o.token_number }}</strong></span>
                         <span style="color:#fbbf24; font-weight:700;">
                             {{ o.get_status_display }}{% if o.estimated_mins %} ({{ o.estimated_mins }}m){% endif %}
                         </span>
