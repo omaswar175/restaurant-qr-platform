@@ -124,6 +124,10 @@ class Order(models.Model):
         Restaurant, on_delete=models.CASCADE, related_name="orders", null=True, blank=True
     )
     table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="orders")
+    token_number = models.PositiveIntegerField(
+        default=1,
+        help_text="Per-restaurant sequential order/ticket number (#1, #2, #3...)",
+    )
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="PENDING")
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     tip_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
@@ -140,9 +144,23 @@ class Order(models.Model):
     class Meta:
         ordering = ["-created_at"]
 
+    def save(self, *args, **kwargs):
+        if not self.pk:
+            restro = self.restaurant or (self.table.restaurant if self.table_id else None)
+            if restro:
+                self.restaurant = restro
+                last_token = (
+                    Order.objects.filter(restaurant=restro)
+                    .order_by("-token_number")
+                    .values_list("token_number", flat=True)
+                    .first()
+                ) or 0
+                self.token_number = last_token + 1
+        super().save(*args, **kwargs)
+
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
-        return f"[{prefix}] Order #{self.id} - Table {self.table.number}"
+        return f"[{prefix}] Order #{self.token_number} - Table {self.table.number}"
 
 
 class OrderItem(models.Model):
@@ -231,6 +249,7 @@ class BillRecord(models.Model):
         Restaurant, on_delete=models.CASCADE, related_name="bill_records", null=True, blank=True
     )
     order_id = models.PositiveIntegerField(unique=True)
+    token_number = models.PositiveIntegerField(default=1)
     table_no = models.CharField(max_length=20, db_index=True)
     items_summary = models.TextField()
     subtotal_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -248,7 +267,7 @@ class BillRecord(models.Model):
 
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
-        return f"[{prefix}] Bill #{self.order_id} • Table {self.table_no} • ₹{self.total_bill}"
+        return f"[{prefix}] Bill #{self.token_number} • Table {self.table_no} • ₹{self.total_bill}"
 
 
 @receiver(post_save, sender=Order)
@@ -263,7 +282,7 @@ def archive_paid_bill_record(sender, instance, **kwargs):
             label += f" ({item.notes})"
         items_list.append(label)
 
-    items_summary = ", ".join(items_list) if items_list else f"Order #{instance.id}"
+    items_summary = ", ".join(items_list) if items_list else f"Order #{instance.token_number}"
     subtotal = instance.total_amount or Decimal("0.00")
     tip = instance.tip_amount or Decimal("0.00")
     total_bill = subtotal + tip
@@ -273,6 +292,7 @@ def archive_paid_bill_record(sender, instance, **kwargs):
         order_id=instance.id,
         defaults={
             "restaurant": instance.restaurant or instance.table.restaurant,
+            "token_number": instance.token_number,
             "table_no": str(instance.table.number),
             "items_summary": items_summary,
             "subtotal_amount": subtotal,
