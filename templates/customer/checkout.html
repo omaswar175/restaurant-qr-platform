@@ -193,6 +193,15 @@
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
     let currentTip = 0;
 
+    // Track current server-rendered state so background checks reload only when state actually changes
+    const INITIAL_STATE = {
+        canPay: {% if can_pay %}true{% else %}false{% endif %},
+        isBillApproved: {% if is_bill_approved %}true{% else %}false{% endif %},
+        isPaymentPending: {% if is_payment_pending %}true{% else %}false{% endif %},
+        hasOrders: {% if orders %}true{% else %}false{% endif %},
+        subtotal: "{{ subtotal }}"
+    };
+
     function getSafeCSRFToken() {
         const input = document.querySelector("[name=csrfmiddlewaretoken]");
         if (input && input.value) return input.value;
@@ -279,27 +288,68 @@
         }
     }
 
-    // Auto-refresh checkout when KDS marks Ready/Served OR Manager updates/unlocks/confirms payment
+    // 1. Live WebSocket with automatic reconnect when mobile screen wakes up
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
-        const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
-        ckSocket.onmessage = (e) => {
-            try {
-                const data = JSON.parse(e.data);
-                if (Number(data.table) === {{ table.number }}) {
-                    if (
-                        (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
-                        data.event === "BILL_UPDATED" ||
-                        data.event === "BILL_APPROVED" ||
-                        data.event === "PAYMENT_SUBMITTED" ||
-                        data.event === "PAYMENT_CONFIRMED"
-                    ) {
-                        window.location.reload();
+        function connect() {
+            const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+            ckSocket.onmessage = (e) => {
+                try {
+                    const data = JSON.parse(e.data);
+                    if (Number(data.table) === {{ table.number }}) {
+                        if (
+                            (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
+                            data.event === "BILL_UPDATED" ||
+                            data.event === "BILL_APPROVED" ||
+                            data.event === "PAYMENT_SUBMITTED" ||
+                            data.event === "PAYMENT_CONFIRMED"
+                        ) {
+                            window.location.reload();
+                        }
                     }
-                }
-            } catch (err) {}
-        };
+                } catch (err) {}
+            };
+            ckSocket.onclose = () => setTimeout(connect, 2000);
+        }
+        connect();
     })();
+
+    // 2. Fallback state sync when mobile browser resumes from UPI app or every 4s while waiting
+    let isCheckingState = false;
+    async function checkCheckoutStateChange() {
+        if (isCheckingState || !INITIAL_STATE.hasOrders) return;
+        isCheckingState = true;
+        try {
+            const res = await fetch(window.location.href, { cache: "no-store" });
+            if (!res.ok) return;
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, "text/html");
+
+            const freshSub = doc.getElementById("baseSubtotal")?.dataset.amount || "0.00";
+            const freshCanPay = !!doc.getElementById("confirmPayBtn");
+            const freshPending = html.includes("Awaiting Cashier Confirmation...");
+            const freshSettled = html.includes("Bill Settled!");
+
+            if (
+                freshSettled ||
+                freshCanPay !== INITIAL_STATE.canPay ||
+                freshPending !== INITIAL_STATE.isPaymentPending ||
+                freshSub !== INITIAL_STATE.subtotal
+            ) {
+                window.location.reload();
+            }
+        } catch (err) {
+        } finally {
+            isCheckingState = false;
+        }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            checkCheckoutStateChange();
+        }
+    });
+    setInterval(checkCheckoutStateChange, 4000);
 
     document.addEventListener("DOMContentLoaded", updateCheckoutUI);
 </script>
