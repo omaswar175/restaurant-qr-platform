@@ -6,7 +6,7 @@ import logging
 import math
 import os
 import threading
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import qrcode
 import qrcode.image.svg
 from django.conf import settings
@@ -84,6 +84,21 @@ def safe_decimal(val, default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=
         return max(min_val, min(max_val, parsed))
     except (InvalidOperation, ValueError, TypeError):
         return default
+
+
+def get_gst_rate():
+    raw = str(
+        getattr(settings, "GST_PERCENT", "")
+        or os.environ.get("GST_PERCENT", "5")
+    ).strip()
+    return safe_decimal(raw, default=Decimal("5.00"), min_val=Decimal("0.00"), max_val=Decimal("50.00"))
+
+
+def compute_gst_amount(subtotal):
+    rate = get_gst_rate()
+    if rate <= Decimal("0.00") or subtotal <= Decimal("0.00"):
+        return Decimal("0.00")
+    return (subtotal * rate / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _send_channel_payload(payload):
@@ -173,10 +188,12 @@ def base_context():
         or os.environ.get("RESTAURANT_UPI_ID", "").strip()
         or "restaurant@upi"
     )
+    gst_percent = get_gst_rate()
     return {
         "brand_name": getattr(settings, "BRAND_NAME", "TableFlow"),
         "restaurant_name": getattr(settings, "RESTAURANT_NAME", "Demo Bistro"),
         "restaurant_upi_id": upi_id,
+        "gst_percent": gst_percent,
         "enforce_geofence": getattr(settings, "ENFORCE_GEOFENCE", False),
     }
 
@@ -287,6 +304,8 @@ def customer_checkout(request, table_slug):
     table = get_object_or_404(DiningTable, slug=table_slug)
     unpaid_orders = table.orders.exclude(status="PAID").prefetch_related("items__menu_item")
     subtotal = sum((o.total_amount for o in unpaid_orders), Decimal("0.00"))
+    gst_amount = compute_gst_amount(subtotal)
+    bill_with_gst = subtotal + gst_amount
     tip_total = sum((o.tip_amount for o in unpaid_orders), Decimal("0.00"))
     has_unserved = unpaid_orders.filter(status__in=["PENDING", "PREPARING"]).exists()
     is_payment_pending = unpaid_orders.exists() and unpaid_orders.filter(status="PAYMENT_PENDING").exists()
@@ -303,8 +322,10 @@ def customer_checkout(request, table_slug):
         "table": table,
         "orders": unpaid_orders,
         "subtotal": subtotal,
+        "gst_amount": gst_amount,
+        "bill_with_gst": bill_with_gst,
         "tip_total": tip_total,
-        "grand_total": subtotal + tip_total,
+        "grand_total": bill_with_gst + tip_total,
         "can_pay": can_pay,
         "has_unserved": has_unserved,
         "is_bill_approved": is_bill_approved,
@@ -380,7 +401,7 @@ def staff_floor_map(request):
     waitlist = WaitlistEntry.objects.filter(status="WAITING")
     alerts = ServiceAlert.objects.filter(is_resolved=False).select_related("table")
     paid_orders = Order.objects.filter(status="PAID")
-    total_revenue = sum((o.total_amount + o.tip_amount for o in paid_orders), Decimal("0.00"))
+    total_revenue = sum((o.total_amount + compute_gst_amount(o.total_amount) + o.tip_amount for o in paid_orders), Decimal("0.00"))
 
     ctx = base_context()
     ctx.update({
@@ -674,7 +695,7 @@ def api_complete_payment(request, table_slug):
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
     tip = safe_decimal(data.get("tip", 0), default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=Decimal("50000.00"))
-    split_count = safe_int(data.get("split_count", 1), default=1, min_val=1, max_val=20)
+    split_count = safe_int(data.get("split_count", 1), default=1, min_val=1, max_val=50)
     method = str(data.get("payment_method", "UPI")).upper()
     if method not in {"UPI", "CARD", "CASH"}:
         method = "UPI"
@@ -713,6 +734,7 @@ def manager_dashboard(request):
     now = timezone.localtime(timezone.now())
     today_date = now.date()
     default_month_str = today_date.strftime("%Y-%m")
+    gst_rate = get_gst_rate()
 
     # Owner monthly report filter (YYYY-MM)
     selected_month_str = request.GET.get("report_month", default_month_str).strip()
@@ -742,6 +764,7 @@ def manager_dashboard(request):
             "Table",
             "Items",
             "Subtotal (INR)",
+            f"GST {gst_rate}% (INR)",
             "Tip (INR)",
             "Grand Total (INR)",
             "Payment Method",
@@ -750,6 +773,7 @@ def manager_dashboard(request):
         for o in selected_paid_qs.order_by("created_at"):
             local_dt = timezone.localtime(o.created_at)
             items_text = "; ".join(f"{it.quantity}x {it.menu_item.name}" for it in o.items.all())
+            gst_val = compute_gst_amount(o.total_amount)
             writer.writerow([
                 o.id,
                 local_dt.strftime("%Y-%m-%d"),
@@ -757,8 +781,9 @@ def manager_dashboard(request):
                 f"Table {o.table.number}",
                 items_text,
                 f"{o.total_amount:.2f}",
+                f"{gst_val:.2f}",
                 f"{o.tip_amount:.2f}",
-                f"{(o.total_amount + o.tip_amount):.2f}",
+                f"{(o.total_amount + gst_val + o.tip_amount):.2f}",
                 o.payment_method or "UPI",
                 o.split_count or 1,
             ])
@@ -850,19 +875,49 @@ def manager_dashboard(request):
             })
             message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.id})!"
 
+        elif action == "manual_bill_override":
+            table = get_object_or_404(DiningTable, id=request.POST.get("table_id"))
+            unpaid_orders = list(table.orders.exclude(status="PAID").order_by("created_at"))
+            if unpaid_orders:
+                target_subtotal = safe_decimal(
+                    request.POST.get("custom_subtotal"),
+                    default=Decimal("0.00"),
+                    min_val=Decimal("0.00"),
+                    max_val=Decimal("500000.00"),
+                )
+                with transaction.atomic():
+                    for idx, order in enumerate(unpaid_orders):
+                        order.total_amount = target_subtotal if idx == 0 else Decimal("0.00")
+                        order.save(update_fields=["total_amount"])
+
+                broadcast_live({
+                    "event": "BILL_UPDATED",
+                    "table": table.number,
+                })
+                message = f"Table {table.number} bill subtotal manually updated to ₹{target_subtotal} (+ {gst_rate}% GST)!"
+
         elif action == "approve_table_bill":
             table = get_object_or_404(DiningTable, id=request.POST.get("table_id"))
-            unpaid_orders = table.orders.exclude(status="PAID")
+            unpaid_orders = list(table.orders.exclude(status="PAID").order_by("created_at"))
+            custom_raw = request.POST.get("custom_subtotal", "").strip()
             with transaction.atomic():
-                for order in unpaid_orders:
-                    order.total_amount = sum(
-                        (it.subtotal() for it in order.items.select_related("menu_item").all()),
-                        Decimal("0.00"),
+                if custom_raw != "" and unpaid_orders:
+                    target_subtotal = safe_decimal(
+                        custom_raw,
+                        default=Decimal("0.00"),
+                        min_val=Decimal("0.00"),
+                        max_val=Decimal("500000.00"),
                     )
-                    order.bill_approved = True
-                    order.save(update_fields=["total_amount", "bill_approved"])
+                    for idx, order in enumerate(unpaid_orders):
+                        order.total_amount = target_subtotal if idx == 0 else Decimal("0.00")
+                        order.bill_approved = True
+                        order.save(update_fields=["total_amount", "bill_approved"])
+                else:
+                    for order in unpaid_orders:
+                        order.bill_approved = True
+                        order.save(update_fields=["bill_approved"])
 
-                if unpaid_orders.exists():
+                if unpaid_orders:
                     table.status = "BILL"
                     table.save(update_fields=["status"])
 
@@ -921,7 +976,6 @@ def manager_dashboard(request):
         qr_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
         tables_with_qr.append({"table": t, "url": table_url, "qr_b64": qr_b64})
 
-    # Show all menu items so manager can toggle In Stock / Sold Out anytime
     menu_items = MenuItem.objects.all().order_by("category", "name")
     active_orders = (
         Order.objects.exclude(status="PAID")
@@ -938,6 +992,7 @@ def manager_dashboard(request):
                 "table": o.table,
                 "orders": [],
                 "subtotal": Decimal("0.00"),
+                "gst_amount": Decimal("0.00"),
                 "tip_total": Decimal("0.00"),
                 "grand_total": Decimal("0.00"),
                 "all_approved": True,
@@ -950,7 +1005,8 @@ def manager_dashboard(request):
         entry["orders"].append(o)
         entry["subtotal"] += o.total_amount
         entry["tip_total"] += o.tip_amount or Decimal("0.00")
-        entry["grand_total"] = entry["subtotal"] + entry["tip_total"]
+        entry["gst_amount"] = compute_gst_amount(entry["subtotal"])
+        entry["grand_total"] = entry["subtotal"] + entry["gst_amount"] + entry["tip_total"]
         if not o.bill_approved:
             entry["all_approved"] = False
         if o.status == "PAYMENT_PENDING":
@@ -967,19 +1023,20 @@ def manager_dashboard(request):
 
     today_orders_qs = Order.objects.filter(created_at__date=today_date)
     today_paid_qs = today_orders_qs.filter(status="PAID")
-    today_revenue = sum((o.total_amount + o.tip_amount for o in today_paid_qs), Decimal("0.00"))
+    today_revenue = sum((o.total_amount + compute_gst_amount(o.total_amount) + o.tip_amount for o in today_paid_qs), Decimal("0.00"))
 
     month_orders_count = selected_paid_qs.count()
     month_food_revenue = sum((o.total_amount for o in selected_paid_qs), Decimal("0.00"))
+    month_gst_revenue = sum((compute_gst_amount(o.total_amount) for o in selected_paid_qs), Decimal("0.00"))
     month_tip_revenue = sum((o.tip_amount for o in selected_paid_qs), Decimal("0.00"))
-    month_revenue = month_food_revenue + month_tip_revenue
+    month_revenue = month_food_revenue + month_gst_revenue + month_tip_revenue
 
-    upi_total = sum((o.total_amount + o.tip_amount for o in selected_paid_qs.filter(payment_method="UPI")), Decimal("0.00"))
-    card_total = sum((o.total_amount + o.tip_amount for o in selected_paid_qs.filter(payment_method="CARD")), Decimal("0.00"))
-    cash_total = sum((o.total_amount + o.tip_amount for o in selected_paid_qs.filter(payment_method="CASH")), Decimal("0.00"))
+    upi_total = sum((o.total_amount + compute_gst_amount(o.total_amount) + o.tip_amount for o in selected_paid_qs.filter(payment_method="UPI")), Decimal("0.00"))
+    card_total = sum((o.total_amount + compute_gst_amount(o.total_amount) + o.tip_amount for o in selected_paid_qs.filter(payment_method="CARD")), Decimal("0.00"))
+    cash_total = sum((o.total_amount + compute_gst_amount(o.total_amount) + o.tip_amount for o in selected_paid_qs.filter(payment_method="CASH")), Decimal("0.00"))
 
     paid_orders = Order.objects.filter(status="PAID")
-    total_revenue = sum((o.total_amount + o.tip_amount for o in paid_orders), Decimal("0.00"))
+    total_revenue = sum((o.total_amount + compute_gst_amount(o.total_amount) + o.tip_amount for o in paid_orders), Decimal("0.00"))
 
     ctx = base_context()
     ctx.update({
@@ -994,6 +1051,7 @@ def manager_dashboard(request):
         "selected_month": selected_month_str,
         "month_orders_count": month_orders_count,
         "month_food_revenue": month_food_revenue,
+        "month_gst_revenue": month_gst_revenue,
         "month_tip_revenue": month_tip_revenue,
         "month_revenue": month_revenue,
         "upi_total": upi_total,

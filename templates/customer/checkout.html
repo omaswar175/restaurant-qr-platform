@@ -9,11 +9,12 @@
         background: #334155;
         color: #f8fafc;
         border: 2px solid transparent;
-        padding: 8px 16px;
+        padding: 8px 14px;
         border-radius: 999px;
         font-weight: 700;
         cursor: pointer;
         transition: all 0.2s ease;
+        font-size: 0.85rem;
     }
     .tip-btn.active {
         background: #d97706;
@@ -21,12 +22,24 @@
         border-color: #fbbf24;
         box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
     }
+    .custom-input-inline {
+        width: 100%;
+        padding: 9px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 0.95rem;
+        font-weight: 700;
+        margin-top: 6px;
+        box-sizing: border-box;
+    }
     .split-breakdown {
         font-size: 0.85rem;
         color: #64748b;
         margin: -6px 0 14px;
         display: flex;
         justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
     }
     .upi-box {
         background: #f8fafc;
@@ -59,7 +72,6 @@
 
 {% block content %}
 <div class="app-shell">
-    <!-- Hidden CSRF token so mobile POST requests always succeed -->
     <div style="display:none;">{% csrf_token %}</div>
 
     <header class="top-bar">
@@ -92,37 +104,60 @@
             <p>No unpaid orders for this table.</p>
         {% endfor %}
         <hr>
-        <div class="bill-row total">
-            <span>Subtotal</span>
+        <div class="bill-row">
+            <span>Food & Add-ons Subtotal</span>
             <span id="baseSubtotal" data-amount="{{ subtotal }}">₹{{ subtotal }}</span>
+        </div>
+        {% if gst_percent > 0 %}
+        <div class="bill-row" style="color:#475569; font-size:0.92rem;">
+            <span>GST ({{ gst_percent }}%)</span>
+            <span id="gstAmountDisplay" data-gst="{{ gst_amount }}" data-rate="{{ gst_percent }}">₹{{ gst_amount }}</span>
+        </div>
+        {% else %}
+        <span id="gstAmountDisplay" data-gst="0" data-rate="0" style="display:none;">₹0.00</span>
+        {% endif %}
+        <div class="bill-row total">
+            <span>Bill Total (incl. GST)</span>
+            <span id="billWithGstDisplay" data-bill-gst="{{ bill_with_gst }}">₹{{ bill_with_gst }}</span>
         </div>
     </section>
 
     <section class="bill-card" id="paymentSection">
         <h3>Split Bill & Tip</h3>
-        <label>Split Equally Between:
-            <select id="splitCount" onchange="updateCheckoutUI()">
-                <option value="1">1 Person (Full Bill)</option>
-                <option value="2">2 People</option>
-                <option value="3">3 People</option>
-                <option value="4">4 People</option>
-            </select>
+        <label style="display:block; margin-bottom:12px;">
+            <span style="font-weight:700; font-size:0.9rem;">Split Equally Between (Number of People):</span>
+            <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
+                <input type="number" id="splitCount" value="1" min="1" max="50" step="1"
+                       oninput="updateCheckoutUI()" onchange="updateCheckoutUI()"
+                       class="custom-input-inline" style="margin-top:0; width:110px;">
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="tip-btn" style="padding:6px 12px;" onclick="setSplitCount(1)">1</button>
+                    <button type="button" class="tip-btn" style="padding:6px 12px;" onclick="setSplitCount(2)">2</button>
+                    <button type="button" class="tip-btn" style="padding:6px 12px;" onclick="setSplitCount(4)">4</button>
+                    <button type="button" class="tip-btn" style="padding:6px 12px;" onclick="setSplitCount(6)">6</button>
+                </div>
+            </div>
         </label>
 
-        <div class="tip-row" id="tipButtons">
+        <div style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Optional Tip (₹):</div>
+        <div class="tip-row" id="tipButtons" style="flex-wrap:wrap; gap:6px;">
             <button type="button" class="tip-btn active" data-tip="0" onclick="selectTip(0, this)">✓ No Tip</button>
             <button type="button" class="tip-btn" data-tip="20" onclick="selectTip(20, this)">₹20</button>
             <button type="button" class="tip-btn" data-tip="50" onclick="selectTip(50, this)">₹50</button>
             <button type="button" class="tip-btn" data-tip="100" onclick="selectTip(100, this)">₹100</button>
         </div>
+        <div style="margin: 8px 0 14px;">
+            <input type="number" id="customTipInput" min="0" max="50000" step="1" placeholder="Or enter custom tip amount (₹)"
+                   oninput="onCustomTipInput(this.value)" class="custom-input-inline">
+        </div>
 
         <div class="bill-row highlight">
             <span>Per Person Share</span>
-            <strong id="perPersonAmount">₹{{ subtotal }}</strong>
+            <strong id="perPersonAmount">₹{{ bill_with_gst }}</strong>
         </div>
         <div class="split-breakdown">
-            <span id="mathSummary">Bill ₹{{ subtotal }} + Tip ₹0.00</span>
-            <span id="grandTotalSummary">Total: ₹{{ subtotal }}</span>
+            <span id="mathSummary">Bill ₹{{ bill_with_gst }} + Tip ₹0.00</span>
+            <span id="grandTotalSummary">Grand Total: ₹{{ bill_with_gst }}</span>
         </div>
 
         <label>Payment Mode:
@@ -137,7 +172,7 @@
         <div id="upiQrBox" class="upi-box">
             <div style="font-weight:700; color:#0f172a; margin-bottom:8px;">Scan with GPay / PhonePe / Paytm</div>
             <img id="upiQrImg" src="" alt="UPI Payment QR">
-            <div><span class="upi-amount-tag" id="upiPayLabel">Pay ₹{{ subtotal }}</span></div>
+            <div><span class="upi-amount-tag" id="upiPayLabel">Pay ₹{{ bill_with_gst }}</span></div>
             <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">{{ restaurant_name }} • Table {{ table.number }}</div>
         </div>
 
@@ -193,7 +228,6 @@
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
     let currentTip = 0;
 
-    // Track current server-rendered state so background checks reload only when state actually changes
     const INITIAL_STATE = {
         canPay: {% if can_pay %}true{% else %}false{% endif %},
         isBillApproved: {% if is_bill_approved %}true{% else %}false{% endif %},
@@ -209,8 +243,18 @@
         return match ? decodeURIComponent(match[1]) : "";
     }
 
+    function setSplitCount(n) {
+        const input = document.getElementById("splitCount");
+        if (input) {
+            input.value = n;
+            updateCheckoutUI();
+        }
+    }
+
     function selectTip(amount, btn) {
         currentTip = amount;
+        const customInput = document.getElementById("customTipInput");
+        if (customInput) customInput.value = "";
         document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
             const val = parseInt(b.dataset.tip, 10);
             b.classList.remove("active");
@@ -221,19 +265,31 @@
         updateCheckoutUI();
     }
 
+    function onCustomTipInput(rawVal) {
+        const parsed = Math.max(0, parseFloat(rawVal) || 0);
+        currentTip = parsed;
+        document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
+            const val = parseInt(b.dataset.tip, 10);
+            b.classList.remove("active");
+            b.textContent = val === 0 ? "No Tip" : `₹${val}`;
+        });
+        updateCheckoutUI();
+    }
+
     function updateCheckoutUI() {
-        const subEl = document.getElementById("baseSubtotal");
-        const subtotal = parseFloat(subEl?.dataset.amount || "0") || 0;
-        const split = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
-        const grandTotal = subtotal + currentTip;
+        const billGstEl = document.getElementById("billWithGstDisplay");
+        const billWithGst = parseFloat(billGstEl?.dataset.billGst || "0") || 0;
+        const splitInput = document.getElementById("splitCount");
+        const split = Math.max(1, Math.min(50, parseInt(splitInput?.value || "1", 10) || 1));
+        const grandTotal = billWithGst + currentTip;
         const perPerson = (grandTotal / split).toFixed(2);
 
         document.getElementById("perPersonAmount").textContent = `₹${perPerson}`;
         document.getElementById("mathSummary").textContent =
             split > 1
-                ? `(₹${subtotal.toFixed(2)} + ₹${currentTip.toFixed(2)} tip) ÷ ${split}`
-                : `Bill ₹${subtotal.toFixed(2)} + Tip ₹${currentTip.toFixed(2)}`;
-        document.getElementById("grandTotalSummary").textContent = `Total: ₹${grandTotal.toFixed(2)}`;
+                ? `(₹${billWithGst.toFixed(2)} + ₹${currentTip.toFixed(2)} tip) ÷ ${split} people`
+                : `Bill ₹${billWithGst.toFixed(2)} + Tip ₹${currentTip.toFixed(2)}`;
+        document.getElementById("grandTotalSummary").textContent = `Grand Total: ₹${grandTotal.toFixed(2)}`;
 
         const method = document.getElementById("payMethod")?.value || "UPI";
         const upiBox = document.getElementById("upiQrBox");
@@ -243,7 +299,7 @@
             document.getElementById("upiQrImg").src =
                 `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}`;
             document.getElementById("upiPayLabel").textContent =
-                split > 1 ? `Pay Your Share: ₹${perPerson}` : `Pay Total: ₹${perPerson}`;
+                split > 1 ? `Pay Per Person (${split} way): ₹${perPerson}` : `Pay Total: ₹${perPerson}`;
         } else {
             upiBox.style.display = "none";
         }
@@ -251,7 +307,7 @@
 
     async function completePayment(tableSlug) {
         const btn = document.getElementById("confirmPayBtn");
-        const splitCount = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
+        const splitCount = Math.max(1, Math.min(50, parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1));
         const method = document.getElementById("payMethod")?.value || "UPI";
 
         btn.disabled = true;
@@ -288,7 +344,6 @@
         }
     }
 
-    // 1. Live WebSocket with automatic reconnect when mobile screen wakes up
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         function connect() {
@@ -314,7 +369,6 @@
         connect();
     })();
 
-    // 2. Fallback state sync when mobile browser resumes from UPI app or every 4s while waiting
     let isCheckingState = false;
     async function checkCheckoutStateChange() {
         if (isCheckingState || !INITIAL_STATE.hasOrders) return;

@@ -4,7 +4,6 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
-    /* Full-bleed responsive scaling for Laptop, Monitor & Tablet */
     .dashboard-shell {
         width: 100% !important;
         max-width: 100% !important;
@@ -48,7 +47,6 @@
         white-space: nowrap;
     }
 
-    /* 4-Card Responsive KPI Strip */
     .kpi-grid {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
@@ -106,7 +104,7 @@
 
     .bills-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
         gap: 16px;
     }
     .table-bill-card {
@@ -255,7 +253,7 @@
     <header class="dash-header">
         <div>
             <h1>Manager Admin Dashboard</h1>
-            <p class="sub">Full Operations Monitor • Live Bills & Extra Pricing • Tables & Auto-QRs</p>
+            <p class="sub">Full Operations Monitor • Live Bills, Manual Adjustments & GST ({{ gst_percent }}%) • Tables & Auto-QRs</p>
         </div>
         <div class="header-nav-btns">
             <a href="{% url 'qr_print_sheet' %}" class="nav-pill-btn" style="background:#10b981; color:#052e16;">🖨️ Print All QRs</a>
@@ -268,12 +266,12 @@
         {% endif %}
     </div>
 
-    <!-- LIVE TABLE BILLS & EXTRA REQUEST PRICING (MANAGER APPROVAL GATE) -->
+    <!-- LIVE TABLE BILLS, MANUAL ADJUSTMENTS & MANAGER APPROVAL GATE -->
     <div class="mgr-card" id="liveBillsMonitor" style="margin-bottom: 28px; border-color:#f59e0b;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <div>
-                <h2 style="margin:0;">🧾 Live Table Bills & Extra Request Pricing ({{ table_bills|length }} Active)</h2>
-                <small style="color:#94a3b8;">Set price (or ₹0) for customer extra requests, click <strong>Open & Approve Bill</strong>, then verify payment receipt before closing the table.</small>
+                <h2 style="margin:0;">🧾 Live Table Bills, Manual Adjustments & GST ({{ table_bills|length }} Active)</h2>
+                <small style="color:#94a3b8;">Adjust bill subtotal manually if needed (GST {{ gst_percent }}% auto-calculates), click <strong>Open & Approve Bill</strong>, then verify payment receipt.</small>
             </div>
         </div>
 
@@ -335,11 +333,47 @@
                         {% endfor %}
                     </div>
                     {% endfor %}
+
+                    <!-- MANUAL BILL SUBTOTAL OVERRIDE / DISCOUNT -->
+                    {% if not tb.payment_pending %}
+                    <form method="POST" class="js-ajax-form" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; margin-top:8px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="manual_bill_override">
+                        <input type="hidden" name="table_id" value="{{ tb.table.id }}">
+                        <div style="font-size:0.78rem; color:#94a3b8; font-weight:700; margin-bottom:4px;">
+                            ✏️ Manual Bill Subtotal (Discount / Adjustment before GST):
+                        </div>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <span style="color:#cbd5e1; font-weight:700;">₹</span>
+                            <input type="number" step="0.01" min="0" name="custom_subtotal" value="{{ tb.subtotal }}"
+                                   style="width:105px; padding:5px 8px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; font-weight:700; font-size:0.85rem;">
+                            <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:6px 10px; border-radius:6px; font-weight:800; font-size:0.78rem; cursor:pointer;">
+                                Update Bill
+                            </button>
+                        </div>
+                    </form>
+                    {% endif %}
                 </div>
 
                 <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24;">
-                        <span>{% if tb.tip_total > 0 %}Total (incl. ₹{{ tb.tip_total }} tip):{% else %}Current Bill Subtotal:{% endif %}</span>
+                    <div style="font-size:0.84rem; color:#94a3b8; display:flex; justify-content:space-between; margin-bottom:3px;">
+                        <span>Subtotal:</span>
+                        <span>₹{{ tb.subtotal }}</span>
+                    </div>
+                    {% if gst_percent > 0 %}
+                    <div style="font-size:0.84rem; color:#94a3b8; display:flex; justify-content:space-between; margin-bottom:3px;">
+                        <span>GST ({{ gst_percent }}%):</span>
+                        <span>₹{{ tb.gst_amount }}</span>
+                    </div>
+                    {% endif %}
+                    {% if tb.tip_total > 0 %}
+                    <div style="font-size:0.84rem; color:#34d399; display:flex; justify-content:space-between; margin-bottom:3px;">
+                        <span>Customer Tip:</span>
+                        <span>₹{{ tb.tip_total }}</span>
+                    </div>
+                    {% endif %}
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24; border-top:1px solid #334155; padding-top:6px;">
+                        <span>Final Total (incl. GST):</span>
                         <span>₹{{ tb.grand_total }}</span>
                     </div>
 
@@ -362,9 +396,9 @@
                         <input type="hidden" name="table_id" value="{{ tb.table.id }}">
                         <button type="submit" class="btn-primary" style="background:{% if tb.all_approved %}#3b82f6; color:#fff{% else %}#10b981; color:#052e16{% endif %};">
                             {% if tb.all_approved %}
-                                🔄 Re-Sync & Keep Bill Open (₹{{ tb.subtotal }})
+                                🔄 Re-Sync & Keep Bill Open (₹{{ tb.grand_total }})
                             {% else %}
-                                ✅ Open & Approve Bill for Payment (₹{{ tb.subtotal }})
+                                ✅ Open & Approve Bill for Payment (₹{{ tb.grand_total }})
                             {% endif %}
                         </button>
                     </form>
@@ -388,11 +422,12 @@
         <!-- OWNER MONTHLY SALES REPORT & CSV EXPORT -->
         <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-                <strong style="color:#f8fafc; font-size:0.98rem;">📈 Owner Monthly Sales & Settlement Report</strong>
+                <strong style="color:#f8fafc; font-size:0.98rem;">📈 Owner Monthly Sales & GST Report</strong>
                 <div style="font-size:0.82rem; color:#94a3b8; margin-top:3px;">
                     UPI: <strong style="color:#34d399;">₹{{ upi_total }}</strong> •
                     Card: <strong style="color:#60a5fa;">₹{{ card_total }}</strong> •
                     Cash: <strong style="color:#fbbf24;">₹{{ cash_total }}</strong> •
+                    GST ({{ gst_percent }}%): <strong style="color:#f472b6;">₹{{ month_gst_revenue }}</strong> •
                     Tips: <strong style="color:#c084fc;">₹{{ month_tip_revenue }}</strong> •
                     UPI ID: <code style="color:#e2e8f0;">{{ restaurant_upi_id }}</code>
                 </div>
@@ -709,7 +744,6 @@
         }
     }
 
-    // Single-click instant AJAX submission for inline forms
     document.addEventListener("submit", async (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
@@ -757,7 +791,6 @@
             return;
         }
 
-        // Standard full-page forms (Add Table, Add Menu, Delete)
         isFormSubmitting = true;
         if (submitBtn) {
             submitBtn.disabled = true;
