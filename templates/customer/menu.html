@@ -1522,7 +1522,12 @@ async function syncCustomerOrderTracker() {
     }
 }
 
-setInterval(syncCustomerOrderTracker, 3500);
+setInterval(() => {
+    if (!custSocket || custSocket.readyState !== WebSocket.OPEN) {
+        syncCustomerOrderTracker();
+    }
+}, 5000);
+
 document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
         syncCustomerOrderTracker();

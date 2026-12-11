@@ -874,7 +874,12 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 
     connectManagerWebSocket();
 
-    setInterval(refreshLiveOpsPanel, 10000);
+    setInterval(() => {
+        if (!mgrSocket || mgrSocket.readyState !== WebSocket.OPEN) {
+            refreshLiveOpsPanel();
+        }
+    }, 8000);
+
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") refreshLiveOpsPanel();
     });
