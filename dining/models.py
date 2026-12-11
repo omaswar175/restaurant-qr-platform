@@ -1,6 +1,6 @@
 from decimal import Decimal
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -105,6 +105,11 @@ class MenuItem(models.Model):
     is_available = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["restaurant", "is_available", "category"]),
+        ]
+
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
         return f"[{prefix}] {self.name} (₹{self.price})"
@@ -143,19 +148,28 @@ class Order(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["restaurant", "status", "-created_at"]),
+            models.Index(fields=["restaurant", "table", "status"]),
+            models.Index(fields=["restaurant", "-token_number"]),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.pk:
             restro = self.restaurant or (self.table.restaurant if self.table_id else None)
             if restro:
-                self.restaurant = restro
-                last_token = (
-                    Order.objects.filter(restaurant=restro)
-                    .order_by("-token_number")
-                    .values_list("token_number", flat=True)
-                    .first()
-                ) or 0
-                self.token_number = last_token + 1
+                with transaction.atomic():
+                    Restaurant.objects.select_for_update().filter(pk=restro.pk).exists()
+                    self.restaurant = restro
+                    last_token = (
+                        Order.objects.filter(restaurant=restro)
+                        .order_by("-token_number")
+                        .values_list("token_number", flat=True)
+                        .first()
+                    ) or 0
+                    self.token_number = last_token + 1
+                    super().save(*args, **kwargs)
+                return
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -209,6 +223,9 @@ class ServiceAlert(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["restaurant", "is_resolved", "-created_at"]),
+        ]
 
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
@@ -238,6 +255,9 @@ class WaitlistEntry(models.Model):
 
     class Meta:
         ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["restaurant", "status", "created_at"]),
+        ]
 
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
@@ -264,6 +284,9 @@ class BillRecord(models.Model):
     class Meta:
         db_table = "bill_records"
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["restaurant", "bill_date"]),
+        ]
 
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
