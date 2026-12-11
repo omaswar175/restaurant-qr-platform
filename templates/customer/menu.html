@@ -529,7 +529,7 @@
 </section>
 
 <!-- MAIN ORDERING MENU -->
-<div class="app-shell" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
+<div class="app-shell" data-restro-slug="{{ restro_slug }}" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
     <header class="top-bar">
         <div>
             <h1>{{ restaurant_name }}</h1>
@@ -571,7 +571,7 @@
             <span>₹{{ order.total_amount }}</span>
         </div>
         {% endfor %}
-        <a href="{% url 'customer_checkout' table.slug %}" class="btn-secondary">View Bill & Pay →</a>
+        <a href="{% url 'customer_checkout' restro_slug table.slug %}" class="btn-secondary">View Bill & Pay →</a>
     </section>
     {% endif %}
     </div>
@@ -631,7 +631,7 @@
             </div>
         </article>
         {% empty %}
-        <p class="empty-msg">No menu items added yet. Add dishes in <code>/staff/manager/</code>.</p>
+        <p class="empty-msg">No menu items added yet. Add dishes in <code>/{{ restro_slug }}/staff/manager/</code>.</p>
         {% endfor %}
     </main>
 
@@ -797,8 +797,10 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}?v=4"></script>
+<script src="{% static 'js/cart.js' %}?v=5"></script>
 <script>
+const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
+
 // Collect selected add-ons + free extra request note and add to cart
 window.addDishWithExtras = function (itemId, name, basePrice) {
     const selectedCustomizations = [];
@@ -993,6 +995,7 @@ window.filterMenu = function (category, btn) {
 const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
 const CLIENT_DEVICE_ID = "dev_" + Math.random().toString(36).slice(2, 10);
+const PLAYER_NAME_KEY = `table_player_name_${RESTRO_SLUG}`;
 let loungeLang = "EN";
 let activeGameTab = "ttt";
 
@@ -1006,14 +1009,14 @@ function isSameTableRoom(data) {
 function getPlayerName() {
     const raw = (document.getElementById("playerNameInput")?.value || "").trim();
     if (raw) {
-        localStorage.setItem("table_player_name", raw);
+        localStorage.setItem(PLAYER_NAME_KEY, raw);
         return raw;
     }
-    return localStorage.getItem("table_player_name") || "Family Guest";
+    return localStorage.getItem(PLAYER_NAME_KEY) || "Family Guest";
 }
 
 function copyTableRoomLink() {
-    const shareUrl = `${window.location.origin}/t/{{ table.slug }}/?play=1`;
+    const shareUrl = `${window.location.origin}/${RESTRO_SLUG}/t/{{ table.slug }}/?play=1`;
     if (navigator.clipboard) {
         navigator.clipboard.writeText(shareUrl).catch(() => {});
     }
@@ -1031,7 +1034,7 @@ function toggleLoungeLang() {
 }
 
 function openGameLounge() {
-    const savedName = localStorage.getItem("table_player_name");
+    const savedName = localStorage.getItem(PLAYER_NAME_KEY);
     if (savedName) document.getElementById("playerNameInput").value = savedName;
     renderTTT();
     updateTTTStatusText();
@@ -1637,7 +1640,7 @@ function applyFullGameState(state) {
 }
 
 function connectCustomerWebSocket() {
-    custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+    custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
     custSocket.onopen = () => {
         setRoomSyncBadge(true);

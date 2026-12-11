@@ -20,10 +20,10 @@
         <div style="background:#ecfdf5; padding:14px; border-radius:12px; font-size:1.3rem; font-weight:800; color:#065f46; margin:12px 0;">
             Proceed to Table {{ entry.assigned_table.number }}
         </div>
-        <a href="{% url 'customer_menu' entry.assigned_table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
+        <a href="{% url 'customer_menu' restro_slug entry.assigned_table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
             Open Table {{ entry.assigned_table.number }} Menu →
         </a>
-        <a href="{% url 'customer_waitlist' %}?new=1"
+        <a href="{% url 'customer_waitlist' restro_slug %}?new=1"
            style="display:block; margin-top:14px; color:#64748b; font-size:0.86rem; font-weight:600; text-decoration:underline;">
             New Visit? Join Waiting List Again →
         </a>
@@ -32,7 +32,7 @@
     {% elif entry and entry.status == "WAITING" %}
     <section class="bill-card" style="text-align:center;">
         <span style="background:#fef3c7; color:#92400e; padding:4px 12px; border-radius:999px; font-weight:800; font-size:0.82rem;">
-            LIVE QUEET TICKET #{{ entry.id }}
+            LIVE QUEUE TICKET #{{ entry.id }}
         </span>
         <h2 style="margin:12px 0 4px;">{{ entry.guest_name }}</h2>
         <p style="color:#64748b; margin:0 0 16px;">Party of <strong>{{ entry.party_size }} Members</strong> (including you)</p>
@@ -50,7 +50,7 @@
         <p style="font-size:0.85rem; color:#475569;">
             Keep this page open—it updates automatically the moment your table is assigned!
         </p>
-        <a href="{% url 'customer_waitlist' %}?new=1"
+        <a href="{% url 'customer_waitlist' restro_slug %}?new=1"
            style="display:inline-block; margin-top:6px; color:#64748b; font-size:0.82rem; text-decoration:underline;">
             Register Another Family →
         </a>
@@ -92,6 +92,8 @@
 
 {% block extra_js %}
 <script>
+const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
+
 const joinForm = document.getElementById("waitlistJoinForm");
 if (joinForm) {
     joinForm.addEventListener("submit", (e) => {
@@ -111,7 +113,7 @@ if (joinForm) {
 
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
 function connectWaitlistSocket() {
-    const wlGuestSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+    const wlGuestSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
     wlGuestSocket.onmessage = (e) => {
         try {
             const data = JSON.parse(e.data);

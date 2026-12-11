@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Manager Admin — {{ brand_name|default:"TableFlow" }}{% endblock %}
+{% block title %}Manager Admin — {{ restaurant_name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
@@ -249,14 +249,14 @@
 {% endblock %}
 
 {% block content %}
-<div class="dashboard-shell">
+<div class="dashboard-shell" data-restro-slug="{{ restro_slug }}">
     <header class="dash-header">
         <div>
-            <h1>Manager Admin Dashboard</h1>
+            <h1>{{ restaurant_name }} — Manager Admin</h1>
             <p class="sub">Full Operations Monitor • Live Bills, Manual Adjustments & GST ({{ gst_percent }}%) • Tables & Auto-QRs</p>
         </div>
         <div class="header-nav-btns">
-            <a href="{% url 'qr_print_sheet' %}" class="nav-pill-btn" style="background:#10b981; color:#052e16;">🖨️ Print All QRs</a>
+            <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16;">🖨️ Print All QRs</a>
         </div>
     </header>
 
@@ -505,7 +505,7 @@
                     <strong style="font-size:0.85rem; color:#fca5a5;">🔔 Pending Service Alerts:</strong>
                     {% for a in alerts %}
                     <div style="font-size:0.85rem; color:#fecaca; margin-top:4px;">
-                        - Table {{ a.table.number }} — {{ a.get_alert_type_display }}
+- Table {{ a.table.number }} — {{ a.get_alert_type_display }}
                     </div>
                     {% endfor %}
                 </div>
@@ -533,11 +533,11 @@
                 <div class="form-row">
                     <div>
                         <label>Guest Wi-Fi Name</label>
-                        <input type="text" name="wifi_ssid" class="mgr-input" value="DemoBistro_Guest">
+                        <input type="text" name="wifi_ssid" class="mgr-input" value="{{ restaurant.slug|title }}_Guest">
                     </div>
                     <div>
                         <label>Guest Wi-Fi Password</label>
-                        <input type="text" name="wifi_password" class="mgr-input" value="bistro2026">
+                        <input type="text" name="wifi_password" class="mgr-input" value="guest2026">
                     </div>
                 </div>
                 <button type="submit" class="btn-primary">Create Table & Generate QR</button>
@@ -614,8 +614,8 @@
                 <img src="data:image/png;base64,{{ item.qr_b64 }}" alt="QR Table {{ item.table.number }}">
                 <p style="font-size:0.75rem; color:#94a3b8; word-break:break-all; margin:8px 0;">{{ item.url }}</p>
                 <div style="display:flex; gap:6px; justify-content:center;">
-                    <a href="data:image/png;base64,{{ item.qr_b64 }}" download="Table_{{ item.table.number }}_QR.png" class="btn-primary" style="padding:6px 10px; font-size:0.8rem; text-decoration:none;">Download PNG</a>
-                    <form method="POST" action="{% url 'delete_table' item.table.id %}" onsubmit="return confirm('Delete Table {{ item.table.number }}?');">
+                    <a href="data:image/png;base64,{{ item.qr_b64 }}" download="{{ restro_slug }}_Table_{{ item.table.number }}_QR.png" class="btn-primary" style="padding:6px 10px; font-size:0.8rem; text-decoration:none;">Download PNG</a>
+                    <form method="POST" action="{% url 'delete_table' restro_slug item.table.id %}" onsubmit="return confirm('Delete Table {{ item.table.number }}?');">
                         {% csrf_token %}
                         <button type="submit" class="btn-danger">Delete</button>
                     </form>
@@ -685,7 +685,7 @@
                             </div>
                         </td>
                         <td>
-                            <form method="POST" action="{% url 'delete_menu_item' dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
+                            <form method="POST" action="{% url 'delete_menu_item' restro_slug dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
                                 {% csrf_token %}
                                 <button type="submit" class="btn-danger">Delete</button>
                             </form>
@@ -701,6 +701,8 @@
 
 {% block extra_js %}
 <script>
+const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
+
 (function initManagerLiveSync() {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     let mgrSocket = null;
@@ -842,7 +844,7 @@
     }
 
     function connectManagerWebSocket() {
-        mgrSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+        mgrSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
         mgrSocket.onopen = () => {
             const badge = document.getElementById("mgrSyncBadge");

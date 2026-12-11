@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Live KDS — {{ brand_name }}{% endblock %}
+{% block title %}Live KDS — {{ restaurant_name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
@@ -267,7 +267,7 @@
 <div class="dashboard-shell">
     <div class="kds-header">
         <div class="kds-title-group">
-            <h1>🔥 Live Kitchen Display (KDS)</h1>
+            <h1>🔥 Live KDS — {{ restaurant_name }}</h1>
             <span class="kds-live-pill">● {{ orders|length }} Active Ticket{{ orders|length|pluralize }}</span>
             <span class="kds-clock" id="kdsLiveClock">--:--:--</span>
         </div>
@@ -349,6 +349,8 @@
 
 {% block extra_js %}
 <script>
+const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
+const KDS_AUDIO_KEY = `kds_audio_enabled_${RESTRO_SLUG}`;
 const selectedEtas = {};
 let audioCtx = null;
 let isMutating = false;
@@ -390,7 +392,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function isKitchenAudioEnabled() {
-    return sessionStorage.getItem("kds_audio_enabled") === "true";
+    return sessionStorage.getItem(KDS_AUDIO_KEY) === "true";
 }
 
 function updateAudioButtonUI() {
@@ -407,7 +409,7 @@ function updateAudioButtonUI() {
 
 function toggleKitchenAudio() {
     const nextState = !isKitchenAudioEnabled();
-    sessionStorage.setItem("kds_audio_enabled", nextState ? "true" : "false");
+    sessionStorage.setItem(KDS_AUDIO_KEY, nextState ? "true" : "false");
 
     if (nextState) {
         if (!audioCtx) {
@@ -539,7 +541,7 @@ async function startCooking(orderId, btnEl) {
 
     try {
         const mins = selectedEtas[orderId] || 15;
-        await fetch(`/api/order/${orderId}/status/`, {
+        await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
             body: JSON.stringify({ status: "PREPARING", estimated_mins: mins })
@@ -564,7 +566,7 @@ async function markReady(orderId, btnEl) {
     }
 
     try {
-        const res = await fetch(`/api/order/${orderId}/status/`, {
+        const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
             body: JSON.stringify({ status: "READY" })
@@ -666,7 +668,7 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
 }
 
 function connectKdsWebSocket() {
-    kdsSocket = new WebSocket(`${wsProto}://${window.location.host}/ws/live/`);
+    kdsSocket = new WebSocket(`${wsProto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
     kdsSocket.onmessage = (e) => {
         try {

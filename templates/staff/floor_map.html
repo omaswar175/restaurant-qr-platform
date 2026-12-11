@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Staff Floor Map & Alerts{% endblock %}
+{% block title %}Floor Map & Alerts — {{ restaurant_name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
@@ -208,9 +208,9 @@
 {% endblock %}
 
 {% block content %}
-<div class="dash-container">
+<div class="dash-container" data-restro-slug="{{ restro_slug }}">
     <header class="dash-header">
-        <h1>🗺️ Live Floor & Service Monitor</h1>
+        <h1>🗺️ Live Floor & Service Monitor — {{ restaurant_name }}</h1>
         <div class="kpi-bar" id="floorKpiBar">
             <span>Total Orders: <strong>{{ total_orders }}</strong></span>
             <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
@@ -244,7 +244,7 @@
                 <span class="table-status">{{ t.get_status_display }}</span>
                 <span class="table-alert-reason" id="table-reason-{{ t.number }}">{% for alert in alerts %}{% if alert.table_id == t.id %}🔔 {{ alert.get_alert_type_display }}{% endif %}{% endfor %}</span>
                 <small>{{ t.capacity }} Seats</small>
-                <a href="{% url 'customer_menu' t.slug %}" target="_blank" class="qr-link">Open QR View ↗</a>
+                <a href="{% url 'customer_menu' restro_slug t.slug %}" target="_blank" class="qr-link">Open QR View ↗</a>
             </div>
             {% endfor %}
         </section>
@@ -339,7 +339,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/realtime.js' %}"></script>
+<script>const RESTRO_SLUG = "{{ restro_slug|escapejs }}";</script>
+<script src="{% static 'js/realtime.js' %}?v=2"></script>
 <script>
 function toggleFloorFullscreen() {
     const btn = document.getElementById("floorFsBtn");
@@ -470,7 +471,7 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
     }
 
     function connectFloorWebSocket() {
-        floorSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+        floorSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
         floorSocket.onopen = () => {
             const statusEl = document.getElementById("wsStatus");

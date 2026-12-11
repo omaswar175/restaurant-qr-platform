@@ -1,8 +1,42 @@
 from decimal import Decimal
+from django.conf import settings
 from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
+
+
+class Restaurant(models.Model):
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(unique=True, help_text="URL slug, e.g., spice-garden, zaika-pune")
+    upi_id = models.CharField(max_length=100, default="restaurant@upi")
+    gst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("5.00"))
+    enforce_geofence = models.BooleanField(default=False)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    geofence_radius_meters = models.PositiveIntegerField(default=120)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} (/{self.slug}/)"
+
+
+class RestaurantStaff(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="restaurant_roles")
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="staff_members")
+    is_manager = models.BooleanField(default=False, help_text="Can access Manager Dashboard, billing & menu editor")
+
+    class Meta:
+        unique_together = ("user", "restaurant")
+        verbose_name_plural = "Restaurant Staff"
+
+    def __str__(self):
+        role = "Manager" if self.is_manager else "Staff"
+        return f"{self.user.username} -> {self.restaurant.name} ({role})"
 
 
 class DiningTable(models.Model):
@@ -15,18 +49,26 @@ class DiningTable(models.Model):
         ("HELP", "Needs Assistance"),
     ]
 
-    number = models.PositiveIntegerField(unique=True)
-    slug = models.SlugField(unique=True, help_text="e.g., t1, t5")
+    restaurant = models.ForeignKey(
+        Restaurant, on_delete=models.CASCADE, related_name="tables", null=True, blank=True
+    )
+    number = models.PositiveIntegerField()
+    slug = models.SlugField(help_text="e.g., t1, t5")
     capacity = models.PositiveIntegerField(default=4)
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="AVAILABLE")
-    wifi_ssid = models.CharField(max_length=60, default="Zaika_Guest_5G")
-    wifi_password = models.CharField(max_length=60, default="spice2026")
+    wifi_ssid = models.CharField(max_length=60, default="Guest_WiFi_5G")
+    wifi_password = models.CharField(max_length=60, default="welcome2026")
 
     class Meta:
         ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["restaurant", "number"], name="unique_table_number_per_restro"),
+            models.UniqueConstraint(fields=["restaurant", "slug"], name="unique_table_slug_per_restro"),
+        ]
 
     def __str__(self):
-        return f"Table {self.number} ({self.get_status_display()})"
+        prefix = self.restaurant.slug if self.restaurant else "unassigned"
+        return f"[{prefix}] Table {self.number} ({self.get_status_display()})"
 
 
 class MenuItem(models.Model):
@@ -43,6 +85,9 @@ class MenuItem(models.Model):
         ("DESSERTS", "Desserts"),
     ]
 
+    restaurant = models.ForeignKey(
+        Restaurant, on_delete=models.CASCADE, related_name="menu_items", null=True, blank=True
+    )
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
     price = models.DecimalField(max_digits=8, decimal_places=2)
@@ -61,7 +106,8 @@ class MenuItem(models.Model):
     is_featured = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"{self.name} (₹{self.price})"
+        prefix = self.restaurant.slug if self.restaurant else "unassigned"
+        return f"[{prefix}] {self.name} (₹{self.price})"
 
 
 class Order(models.Model):
@@ -74,6 +120,9 @@ class Order(models.Model):
         ("PAID", "Paid"),
     ]
 
+    restaurant = models.ForeignKey(
+        Restaurant, on_delete=models.CASCADE, related_name="orders", null=True, blank=True
+    )
     table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="orders")
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="PENDING")
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -92,7 +141,8 @@ class Order(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"Order #{self.id} - Table {self.table.number}"
+        prefix = self.restaurant.slug if self.restaurant else "unassigned"
+        return f"[{prefix}] Order #{self.id} - Table {self.table.number}"
 
 
 class OrderItem(models.Model):
@@ -131,6 +181,9 @@ class ServiceAlert(models.Model):
         ("BILL", "Request Bill"),
     ]
 
+    restaurant = models.ForeignKey(
+        Restaurant, on_delete=models.CASCADE, related_name="alerts", null=True, blank=True
+    )
     table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="alerts")
     alert_type = models.CharField(max_length=15, choices=ALERT_TYPES)
     is_resolved = models.BooleanField(default=False)
@@ -140,7 +193,8 @@ class ServiceAlert(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"Table {self.table.number}: {self.get_alert_type_display()}"
+        prefix = self.restaurant.slug if self.restaurant else "unassigned"
+        return f"[{prefix}] Table {self.table.number}: {self.get_alert_type_display()}"
 
 
 class WaitlistEntry(models.Model):
@@ -150,6 +204,9 @@ class WaitlistEntry(models.Model):
         ("CANCELLED", "Cancelled"),
     ]
 
+    restaurant = models.ForeignKey(
+        Restaurant, on_delete=models.CASCADE, related_name="waitlist_entries", null=True, blank=True
+    )
     guest_name = models.CharField(max_length=100)
     phone = models.CharField(max_length=20, blank=True)
     party_size = models.PositiveIntegerField(default=4)
@@ -165,10 +222,14 @@ class WaitlistEntry(models.Model):
         ordering = ["created_at"]
 
     def __str__(self):
-        return f"{self.guest_name} ({self.party_size} pax)"
+        prefix = self.restaurant.slug if self.restaurant else "unassigned"
+        return f"[{prefix}] {self.guest_name} ({self.party_size} pax)"
 
 
 class BillRecord(models.Model):
+    restaurant = models.ForeignKey(
+        Restaurant, on_delete=models.CASCADE, related_name="bill_records", null=True, blank=True
+    )
     order_id = models.PositiveIntegerField(unique=True)
     table_no = models.CharField(max_length=20, db_index=True)
     items_summary = models.TextField()
@@ -186,7 +247,8 @@ class BillRecord(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"Bill #{self.order_id} • Table {self.table_no} • ₹{self.total_bill} ({self.bill_date})"
+        prefix = self.restaurant.slug if self.restaurant else "unassigned"
+        return f"[{prefix}] Bill #{self.order_id} • Table {self.table_no} • ₹{self.total_bill}"
 
 
 @receiver(post_save, sender=Order)
@@ -210,6 +272,7 @@ def archive_paid_bill_record(sender, instance, **kwargs):
     BillRecord.objects.get_or_create(
         order_id=instance.id,
         defaults={
+            "restaurant": instance.restaurant or instance.table.restaurant,
             "table_no": str(instance.table.number),
             "items_summary": items_summary,
             "subtotal_amount": subtotal,

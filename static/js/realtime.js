@@ -1,5 +1,15 @@
+function getRestroPrefix() {
+    const container = document.querySelector("[data-restro-slug]");
+    const slug =
+        (typeof RESTRO_SLUG !== "undefined" ? RESTRO_SLUG : "") ||
+        container?.dataset.restroSlug ||
+        window.location.pathname.split("/").filter(Boolean)[0] ||
+        "";
+    return slug ? `/${slug}` : "";
+}
+
 const protocol = window.location.protocol === "https:" ? "wss://" : "ws://";
-const socket = new WebSocket(`${protocol}${window.location.host}/ws/live/`);
+const socket = new WebSocket(`${protocol}${window.location.host}/ws/live${getRestroPrefix()}/`);
 
 function getSafeCSRFToken() {
     if (typeof getCSRFToken === "function") {
@@ -10,7 +20,12 @@ function getSafeCSRFToken() {
 }
 
 socket.onmessage = function (e) {
-    const data = JSON.parse(e.data);
+    let data;
+    try {
+        data = JSON.parse(e.data);
+    } catch (err) {
+        return;
+    }
 
     if (data.event === "WAITER_ALERT") {
         const reasonEl = document.getElementById(`table-reason-${data.table}`);
@@ -26,14 +41,15 @@ socket.onmessage = function (e) {
         }
     }
 
-    // Refresh KDS or Floor Map automatically on live order/alert events
-    if (["NEW_ORDER", "WAITER_ALERT", "TABLE_UPDATE", "ORDER_STATUS"].includes(data.event)) {
+    // Only force reload on legacy pages without smooth AJAX sync
+    const hasSmoothSync = Boolean(document.getElementById("floorTablesGrid") || document.getElementById("kdsGrid"));
+    if (!hasSmoothSync && ["NEW_ORDER", "WAITER_ALERT", "TABLE_UPDATE", "ORDER_STATUS"].includes(data.event)) {
         window.location.reload();
     }
 };
 
 async function markOrderReady(orderId) {
-    await fetch(`/api/order/${orderId}/status/`, {
+    await fetch(`${getRestroPrefix()}/api/order/${orderId}/status/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() },
         body: JSON.stringify({ status: "READY" })
@@ -42,9 +58,14 @@ async function markOrderReady(orderId) {
 }
 
 async function resolveAlert(alertId) {
-    await fetch(`/api/alert/${alertId}/resolve/`, {
+    await fetch(`${getRestroPrefix()}/api/alert/${alertId}/resolve/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() }
     });
-    window.location.reload();
+    const alertEl = document.getElementById(`alert-${alertId}`);
+    if (alertEl) {
+        alertEl.remove();
+    } else {
+        window.location.reload();
+    }
 }

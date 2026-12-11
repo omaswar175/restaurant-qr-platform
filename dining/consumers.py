@@ -1,6 +1,8 @@
 import json
 import time
+from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+from .models import Restaurant, RestaurantStaff
 
 ALLOWED_CLIENT_GAME_EVENTS = {
     "GAME_SYNC_REQ",
@@ -24,18 +26,35 @@ STAFF_ONLY_EVENTS = {
 
 
 class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
+    @database_sync_to_async
+    def _validate_access(self, restro_slug, user):
+        restro = Restaurant.objects.filter(slug=restro_slug, is_active=True).first()
+        if not restro:
+            return False, False
+        if not (user and user.is_authenticated and user.is_active):
+            return True, False
+        if user.is_superuser:
+            return True, True
+        is_restro_staff = RestaurantStaff.objects.filter(user=user, restaurant=restro).exists()
+        return True, is_restro_staff
+
     async def connect(self):
-        self.room_group_name = "restaurant_live"
-        self._msg_timestamps = []
+        self.restro_slug = self.scope["url_route"]["kwargs"].get("restro_slug", "")
         user = self.scope.get("user")
-        self.is_staff = bool(
-            user and user.is_authenticated and user.is_active and (user.is_staff or user.is_superuser)
-        )
+        exists, is_staff = await self._validate_access(self.restro_slug, user)
+        if not exists:
+            await self.close(code=4004)
+            return
+
+        self.room_group_name = f"restaurant_live_{self.restro_slug}"
+        self._msg_timestamps = []
+        self.is_staff = is_staff
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.accept()
 
     async def disconnect(self, close_code):
-        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        if hasattr(self, "room_group_name"):
+            await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
 
     def _is_rate_limited(self, limit=25, window_secs=10):
         now = time.monotonic()
@@ -63,7 +82,6 @@ class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
         if event_name not in ALLOWED_CLIENT_GAME_EVENTS:
             return
 
-        # Sanitize string fields to prevent oversized/HTML payloads
         if "player" in data:
             data["player"] = str(data["player"])[:40]
         if "name" in data:
@@ -78,7 +96,6 @@ class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
         payload = event.get("payload") or {}
         event_name = str(payload.get("event", ""))
 
-        # Do not leak staff-only waiter alerts or waitlist guest names to unauthenticated customer sockets
         if event_name in STAFF_ONLY_EVENTS and not self.is_staff:
             return
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Checkout — Table {{ table.number }}{% endblock %}
+{% block title %}Checkout — Table {{ table.number }} ({{ restaurant_name }}){% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/customer.css' %}">
 <style>
@@ -71,11 +71,11 @@
 {% endblock %}
 
 {% block content %}
-<div class="app-shell">
+<div class="app-shell" data-restro-slug="{{ restro_slug }}">
     <div style="display:none;">{% csrf_token %}</div>
 
     <header class="top-bar">
-        <a href="{% url 'customer_menu' table.slug %}" class="btn-pill">← Menu</a>
+        <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-pill">← Menu</a>
         <h2>Table {{ table.number }} Bill</h2>
     </header>
 
@@ -212,7 +212,7 @@
                 <div style="font-size:2.4rem;">✅</div>
                 <h3 style="color:#059669; margin:6px 0;">Bill Settled!</h3>
                 <p style="color:#475569; margin:0 0 14px;">Thank you for dining at <strong>{{ restaurant_name }}</strong>!</p>
-                <a href="{% url 'customer_menu' table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
+                <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
                     Back to Menu
                 </a>
             </div>
@@ -222,12 +222,13 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}?v=4"></script>
+<script src="{% static 'js/cart.js' %}?v=5"></script>
 <script>
+    const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
     const TABLE_SLUG = "{{ table.slug|escapejs }}";
-    const STORAGE_KEY = "checkout_prefs_t{{ table.number }}";
+    const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t{{ table.number }}`;
     let currentTip = 0;
     let previewSyncTimer = null;
 
@@ -293,7 +294,7 @@
         previewSyncTimer = setTimeout(() => {
             const splitCount = Math.max(1, Math.min(50, parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1));
             const method = document.getElementById("payMethod")?.value || "UPI";
-            fetch(`/api/t/${TABLE_SLUG}/pay/`, {
+            fetch(`/${RESTRO_SLUG}/api/t/${TABLE_SLUG}/pay/`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -385,7 +386,7 @@
         btn.textContent = "Submitting Payment...";
 
         try {
-            const res = await fetch(`/api/t/${tableSlug}/pay/`, {
+            const res = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/pay/`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -406,7 +407,7 @@
             const data = await res.json();
             if (data.ok) {
                 sessionStorage.removeItem(STORAGE_KEY);
-                localStorage.removeItem(`table_perk_{{ table.number }}`);
+                localStorage.removeItem(`table_perk_${RESTRO_SLUG}_{{ table.number }}`);
                 window.location.reload();
             }
         } catch (err) {
@@ -420,7 +421,7 @@
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         function connect() {
-            const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/`);
+            const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
             ckSocket.onmessage = (e) => {
                 try {
                     const data = JSON.parse(e.data);

@@ -1,5 +1,15 @@
 const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, qty }
 
+function getRestroPrefix() {
+    const shell = document.querySelector(".app-shell");
+    const slug =
+        shell?.dataset.restroSlug ||
+        (typeof RESTRO_SLUG !== "undefined" ? RESTRO_SLUG : "") ||
+        window.location.pathname.split("/").filter(Boolean)[0] ||
+        "";
+    return slug ? `/${slug}` : "";
+}
+
 // Inject Swiggy Stepper & Cart Drawer styles
 (function injectSwiggyStyles() {
     const style = document.createElement("style");
@@ -371,7 +381,7 @@ async function placeOrder(tableSlug) {
     }
 
     try {
-        const res = await fetch(`/api/t/${tableSlug}/order/`, {
+        const res = await fetch(`${getRestroPrefix()}/api/t/${tableSlug}/order/`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -400,7 +410,7 @@ async function sendAlert(tableSlug, alertType) {
     if (isSendingAlert) return;
     isSendingAlert = true;
     try {
-        const res = await fetch(`/api/t/${tableSlug}/alert/`, {
+        const res = await fetch(`${getRestroPrefix()}/api/t/${tableSlug}/alert/`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
