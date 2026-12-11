@@ -289,7 +289,7 @@
         <div class="ticket {% if order.status == 'PREPARING' %}preparing{% endif %}" id="ticket-{{ order.id }}">
             <div>
                 <div class="ticket-top">
-                    <span class="ticket-table-title">Table {{ order.table.number }} • #{{ order.id }}</span>
+                    <span class="ticket-table-title">Table {{ order.table.number }} • #{{ order.token_number }}</span>
                     <span id="status-label-{{ order.id }}">
                         {% if order.status == 'PREPARING' %}
                             <span class="timer-badge" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}">

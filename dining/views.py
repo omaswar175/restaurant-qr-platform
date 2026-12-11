@@ -608,11 +608,12 @@ def api_place_order(request, restro_slug, table_slug):
     broadcast_live(restaurant.slug, {
         "event": "NEW_ORDER",
         "order_id": order.id,
+        "token_number": order.token_number,
         "table": table.number,
         "items": serialized_items,
     })
     broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": table.status})
-    return JsonResponse({"ok": True, "order_id": order.id})
+    return JsonResponse({"ok": True, "order_id": order.id, "token_number": order.token_number})
 
 
 @require_POST
@@ -692,6 +693,7 @@ def api_update_order_status(request, restro_slug, order_id):
     broadcast_live(restaurant.slug, {
         "event": "ORDER_STATUS",
         "order_id": order.id,
+        "token_number": order.token_number,
         "table": order.table.number,
         "status": order.status,
         "status_display": order.get_status_display(),
@@ -828,7 +830,7 @@ def manager_dashboard(request, restro_slug):
         response["Content-Disposition"] = f'attachment; filename="{restaurant.slug}_Sales_{selected_month_str}.csv"'
         writer = csv.writer(response)
         writer.writerow([
-            "Order ID",
+            "Order #",
             "Date",
             "Time",
             "Table",
@@ -845,7 +847,7 @@ def manager_dashboard(request, restro_slug):
             items_text = "; ".join(f"{it.quantity}x {it.menu_item.name}" for it in o.items.all())
             gst_val = compute_gst_amount(o.total_amount, restaurant)
             writer.writerow([
-                o.id,
+                o.token_number,
                 local_dt.strftime("%Y-%m-%d"),
                 local_dt.strftime("%H:%M"),
                 f"Table {o.table.number}",
@@ -946,8 +948,9 @@ def manager_dashboard(request, restro_slug):
                 "event": "BILL_UPDATED",
                 "table": order.table.number,
                 "order_id": order.id,
+                "token_number": order.token_number,
             })
-            message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.id})!"
+            message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.token_number})!"
 
         elif action == "manual_bill_override":
             table = get_object_or_404(DiningTable, id=request.POST.get("table_id"), restaurant=restaurant)
