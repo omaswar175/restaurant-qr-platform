@@ -372,6 +372,12 @@
                         <span>₹{{ tb.tip_total }}</span>
                     </div>
                     {% endif %}
+                    {% if tb.split_count > 1 %}
+                    <div style="font-size:0.84rem; color:#60a5fa; display:flex; justify-content:space-between; margin-bottom:3px;">
+                        <span>Split ({{ tb.split_count }} people):</span>
+                        <span>₹{{ tb.per_person }} / person</span>
+                    </div>
+                    {% endif %}
                     <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24; border-top:1px solid #334155; padding-top:6px;">
                         <span>Final Total (incl. GST):</span>
                         <span>₹{{ tb.grand_total }}</span>
@@ -379,7 +385,7 @@
 
                     {% if tb.payment_pending %}
                     <div style="background:#064e3b; border:1px solid #10b981; color:#a7f3d0; padding:8px 10px; border-radius:8px; font-size:0.84rem; font-weight:700; margin-bottom:8px;">
-                        💳 Customer submitted <strong>{{ tb.payment_method }}</strong> payment of <strong>₹{{ tb.grand_total }}</strong>. Verify receipt before closing table.
+                        💳 Customer submitted <strong>{{ tb.payment_method }}</strong> payment of <strong>₹{{ tb.grand_total }}</strong>{% if tb.split_count > 1 %} ({{ tb.split_count }} × ₹{{ tb.per_person }}){% endif %}. Verify receipt before closing table.
                     </div>
                     <form method="POST" class="js-ajax-form" style="margin:0;">
                         {% csrf_token %}

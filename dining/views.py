@@ -671,24 +671,11 @@ def api_resolve_alert(request, alert_id):
 
 @require_POST
 def api_complete_payment(request, table_slug):
-    if is_rate_limited(request, f"pay:{table_slug}", limit=6, window_secs=60):
-        return JsonResponse({"error": "Too many payment attempts. Please wait."}, status=429)
-
     table = get_object_or_404(DiningTable, slug=table_slug)
-    unpaid = table.orders.exclude(status="PAID")
+    unpaid = list(table.orders.exclude(status="PAID").order_by("created_at"))
 
-    if not unpaid.exists():
+    if not unpaid:
         return JsonResponse({"error": "No unpaid orders to settle."}, status=400)
-    if unpaid.filter(status__in=["PENDING", "PREPARING"]).exists():
-        return JsonResponse(
-            {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
-            status=400,
-        )
-    if unpaid.filter(bill_approved=False).exists():
-        return JsonResponse(
-            {"error": "Waiting for the manager to review and open your bill before payment."},
-            status=403,
-        )
 
     data = parse_json_body(request)
     if data is None:
@@ -699,6 +686,34 @@ def api_complete_payment(request, table_slug):
     method = str(data.get("payment_method", "UPI")).upper()
     if method not in {"UPI", "CARD", "CASH"}:
         method = "UPI"
+
+    # Live preview sync when customer changes tip or split count before hitting Submit
+    if data.get("preview_only"):
+        with transaction.atomic():
+            for idx, order in enumerate(unpaid):
+                order.split_count = split_count
+                order.tip_amount = tip if idx == 0 else Decimal("0.00")
+                order.save(update_fields=["split_count", "tip_amount"])
+
+        broadcast_live({
+            "event": "BILL_UPDATED",
+            "table": table.number,
+        })
+        return JsonResponse({"ok": True, "preview": True})
+
+    if is_rate_limited(request, f"pay:{table_slug}", limit=6, window_secs=60):
+        return JsonResponse({"error": "Too many payment attempts. Please wait."}, status=429)
+
+    if any(o.status in ("PENDING", "PREPARING") for o in unpaid):
+        return JsonResponse(
+            {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
+            status=400,
+        )
+    if any(not o.bill_approved for o in unpaid):
+        return JsonResponse(
+            {"error": "Waiting for the manager to review and open your bill before payment."},
+            status=403,
+        )
 
     with transaction.atomic():
         for idx, order in enumerate(unpaid):
@@ -995,6 +1010,8 @@ def manager_dashboard(request):
                 "gst_amount": Decimal("0.00"),
                 "tip_total": Decimal("0.00"),
                 "grand_total": Decimal("0.00"),
+                "split_count": 1,
+                "per_person": Decimal("0.00"),
                 "all_approved": True,
                 "has_unserved": False,
                 "has_extra_requests": False,
@@ -1005,8 +1022,13 @@ def manager_dashboard(request):
         entry["orders"].append(o)
         entry["subtotal"] += o.total_amount
         entry["tip_total"] += o.tip_amount or Decimal("0.00")
+        if o.split_count and o.split_count > 1:
+            entry["split_count"] = o.split_count
         entry["gst_amount"] = compute_gst_amount(entry["subtotal"])
         entry["grand_total"] = entry["subtotal"] + entry["gst_amount"] + entry["tip_total"]
+        entry["per_person"] = (entry["grand_total"] / Decimal(entry["split_count"])).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
         if not o.bill_approved:
             entry["all_approved"] = False
         if o.status == "PAYMENT_PENDING":

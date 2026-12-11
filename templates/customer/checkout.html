@@ -128,7 +128,7 @@
             <span style="font-weight:700; font-size:0.9rem;">Split Equally Between (Number of People):</span>
             <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
                 <input type="number" id="splitCount" value="1" min="1" max="50" step="1"
-                       oninput="updateCheckoutUI()" onchange="updateCheckoutUI()"
+                       oninput="updateCheckoutUI(true)" onchange="updateCheckoutUI(true)"
                        class="custom-input-inline" style="margin-top:0; width:110px;">
                 <div style="display:flex; gap:6px;">
                     <button type="button" class="tip-btn" style="padding:6px 12px;" onclick="setSplitCount(1)">1</button>
@@ -161,7 +161,7 @@
         </div>
 
         <label>Payment Mode:
-            <select id="payMethod" onchange="updateCheckoutUI()">
+            <select id="payMethod" onchange="updateCheckoutUI(false)">
                 <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
                 <option value="CARD">Credit / Debit Card</option>
                 <option value="CASH">Pay Cash at Counter</option>
@@ -226,14 +226,17 @@
 <script>
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
+    const TABLE_SLUG = "{{ table.slug|escapejs }}";
+    const STORAGE_KEY = "checkout_prefs_t{{ table.number }}";
     let currentTip = 0;
+    let previewSyncTimer = null;
 
     const INITIAL_STATE = {
         canPay: {% if can_pay %}true{% else %}false{% endif %},
         isBillApproved: {% if is_bill_approved %}true{% else %}false{% endif %},
         isPaymentPending: {% if is_payment_pending %}true{% else %}false{% endif %},
         hasOrders: {% if orders %}true{% else %}false{% endif %},
-        subtotal: "{{ subtotal }}"
+        subtotalNum: parseFloat("{{ subtotal }}") || 0
     };
 
     function getSafeCSRFToken() {
@@ -243,11 +246,74 @@
         return match ? decodeURIComponent(match[1]) : "";
     }
 
+    function savePrefs() {
+        const splitVal = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
+        const methodVal = document.getElementById("payMethod")?.value || "UPI";
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+            tip: currentTip,
+            split: splitVal,
+            method: methodVal
+        }));
+    }
+
+    function restorePrefs() {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
+            if (!saved) return;
+            if (saved.split && document.getElementById("splitCount")) {
+                document.getElementById("splitCount").value = saved.split;
+            }
+            if (saved.method && document.getElementById("payMethod")) {
+                document.getElementById("payMethod").value = saved.method;
+            }
+            if (typeof saved.tip === "number" && saved.tip > 0) {
+                currentTip = saved.tip;
+                let matchedBtn = false;
+                document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
+                    const val = parseInt(b.dataset.tip, 10);
+                    if (val === saved.tip) {
+                        b.classList.add("active");
+                        b.textContent = `✓ ₹${val}`;
+                        matchedBtn = true;
+                    } else {
+                        b.classList.remove("active");
+                        b.textContent = val === 0 ? "No Tip" : `₹${val}`;
+                    }
+                });
+                if (!matchedBtn && document.getElementById("customTipInput")) {
+                    document.getElementById("customTipInput").value = saved.tip;
+                }
+            }
+        } catch (e) {}
+    }
+
+    function syncPreviewToManager() {
+        if (!INITIAL_STATE.hasOrders || INITIAL_STATE.isPaymentPending) return;
+        clearTimeout(previewSyncTimer);
+        previewSyncTimer = setTimeout(() => {
+            const splitCount = Math.max(1, Math.min(50, parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1));
+            const method = document.getElementById("payMethod")?.value || "UPI";
+            fetch(`/api/t/${TABLE_SLUG}/pay/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getSafeCSRFToken(),
+                },
+                body: JSON.stringify({
+                    preview_only: true,
+                    tip: currentTip,
+                    split_count: splitCount,
+                    payment_method: method,
+                }),
+            }).catch(() => {});
+        }, 450);
+    }
+
     function setSplitCount(n) {
         const input = document.getElementById("splitCount");
         if (input) {
             input.value = n;
-            updateCheckoutUI();
+            updateCheckoutUI(true);
         }
     }
 
@@ -262,7 +328,7 @@
         });
         btn.classList.add("active");
         btn.textContent = amount === 0 ? "✓ No Tip" : `✓ ₹${amount}`;
-        updateCheckoutUI();
+        updateCheckoutUI(true);
     }
 
     function onCustomTipInput(rawVal) {
@@ -273,10 +339,15 @@
             b.classList.remove("active");
             b.textContent = val === 0 ? "No Tip" : `₹${val}`;
         });
-        updateCheckoutUI();
+        updateCheckoutUI(true);
     }
 
-    function updateCheckoutUI() {
+    function updateCheckoutUI(shouldSyncServer = false) {
+        savePrefs();
+        if (shouldSyncServer) {
+            syncPreviewToManager();
+        }
+
         const billGstEl = document.getElementById("billWithGstDisplay");
         const billWithGst = parseFloat(billGstEl?.dataset.billGst || "0") || 0;
         const splitInput = document.getElementById("splitCount");
@@ -334,6 +405,7 @@
 
             const data = await res.json();
             if (data.ok) {
+                sessionStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(`table_perk_{{ table.number }}`);
                 window.location.reload();
             }
@@ -344,6 +416,7 @@
         }
     }
 
+    // 1. Live WebSocket for instant updates when manager opens bill or confirms payment
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         function connect() {
@@ -354,11 +427,12 @@
                     if (Number(data.table) === {{ table.number }}) {
                         if (
                             (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
-                            data.event === "BILL_UPDATED" ||
                             data.event === "BILL_APPROVED" ||
-                            data.event === "PAYMENT_SUBMITTED" ||
                             data.event === "PAYMENT_CONFIRMED"
                         ) {
+                            if (data.event === "PAYMENT_CONFIRMED") {
+                                sessionStorage.removeItem(STORAGE_KEY);
+                            }
                             window.location.reload();
                         }
                     }
@@ -369,9 +443,13 @@
         connect();
     })();
 
+    // 2. Fallback poll ONLY while locked or awaiting cashier (never reloads while customer is typing tip/split)
     let isCheckingState = false;
     async function checkCheckoutStateChange() {
-        if (isCheckingState || !INITIAL_STATE.hasOrders) return;
+        if (isCheckingState || !INITIAL_STATE.hasOrders || INITIAL_STATE.canPay) return;
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === "INPUT" || activeTag === "SELECT") return;
+
         isCheckingState = true;
         try {
             const res = await fetch(window.location.href, { cache: "no-store" });
@@ -379,7 +457,7 @@
             const html = await res.text();
             const doc = new DOMParser().parseFromString(html, "text/html");
 
-            const freshSub = doc.getElementById("baseSubtotal")?.dataset.amount || "0.00";
+            const freshSubNum = parseFloat(doc.getElementById("baseSubtotal")?.dataset.amount || "0") || 0;
             const freshCanPay = !!doc.getElementById("confirmPayBtn");
             const freshPending = html.includes("Awaiting Cashier Confirmation...");
             const freshSettled = html.includes("Bill Settled!");
@@ -388,7 +466,7 @@
                 freshSettled ||
                 freshCanPay !== INITIAL_STATE.canPay ||
                 freshPending !== INITIAL_STATE.isPaymentPending ||
-                freshSub !== INITIAL_STATE.subtotal
+                Math.abs(freshSubNum - INITIAL_STATE.subtotalNum) > 0.009
             ) {
                 window.location.reload();
             }
@@ -403,8 +481,11 @@
             checkCheckoutStateChange();
         }
     });
-    setInterval(checkCheckoutStateChange, 4000);
+    setInterval(checkCheckoutStateChange, 5000);
 
-    document.addEventListener("DOMContentLoaded", updateCheckoutUI);
+    document.addEventListener("DOMContentLoaded", () => {
+        restorePrefs();
+        updateCheckoutUI(false);
+    });
 </script>
 {% endblock %}
