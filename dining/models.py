@@ -131,13 +131,13 @@ class Order(models.Model):
     table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="orders")
     token_number = models.PositiveIntegerField(
         default=1,
-        help_text="Per-restaurant sequential order/ticket number (#1, #2, #3...)",
+        help_text="Daily per-restaurant sequential order/ticket number (#1, #2, #3...)",
     )
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="PENDING")
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     tip_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     split_count = models.PositiveIntegerField(default=1)
-    payment_method = models.CharField(max_length=20, blank=True, help_text="UPI, CARD, CASH")
+    payment_method = models.CharField(max_length=20, blank=True, help_text="UPI, CARD, CASH, RAZORPAY")
     bill_approved = models.BooleanField(
         default=False,
         help_text="Manager must open/approve the bill before customer payment unlocks",
@@ -151,7 +151,7 @@ class Order(models.Model):
         indexes = [
             models.Index(fields=["restaurant", "status", "-created_at"]),
             models.Index(fields=["restaurant", "table", "status"]),
-            models.Index(fields=["restaurant", "-token_number"]),
+            models.Index(fields=["restaurant", "created_at", "-token_number"]),
         ]
 
     def save(self, *args, **kwargs):
@@ -161,8 +161,9 @@ class Order(models.Model):
                 with transaction.atomic():
                     Restaurant.objects.select_for_update().filter(pk=restro.pk).exists()
                     self.restaurant = restro
+                    today_local = timezone.localdate(self.created_at or timezone.now())
                     last_token = (
-                        Order.objects.filter(restaurant=restro)
+                        Order.objects.filter(restaurant=restro, created_at__date=today_local)
                         .order_by("-token_number")
                         .values_list("token_number", flat=True)
                         .first()

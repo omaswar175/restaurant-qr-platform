@@ -67,6 +67,17 @@
         font-size: 0.9rem;
         margin-top: 8px;
     }
+    .rzp-box {
+        display: none;
+        background: #eff6ff;
+        border: 1px solid #93c5fd;
+        border-radius: 12px;
+        padding: 14px;
+        text-align: center;
+        margin: 14px 0 18px;
+        color: #1e3a8a;
+        font-size: 0.88rem;
+    }
 </style>
 {% endblock %}
 
@@ -162,11 +173,20 @@
 
         <label>Payment Mode:
             <select id="payMethod" onchange="updateCheckoutUI(false)">
-                <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
-                <option value="CARD">Credit / Debit Card</option>
+                {% if razorpay_enabled %}
+                <option value="RAZORPAY" selected>Pay Online (Razorpay — UPI / Cards / NetBanking)</option>
+                {% endif %}
+                <option value="UPI" {% if not razorpay_enabled %}selected{% endif %}>Direct UPI QR (GPay / PhonePe / Paytm)</option>
+                <option value="CARD">Credit / Debit Card at Table</option>
                 <option value="CASH">Pay Cash at Counter</option>
             </select>
         </label>
+
+        <!-- RAZORPAY ONLINE CHECKOUT INFO BOX -->
+        <div id="rzpInfoBox" class="rzp-box">
+            <strong>💳 Instant Razorpay Checkout</strong>
+            <div style="margin-top:4px;">Pay via UPI Intent, Credit/Debit Card, or NetBanking with automatic instant receipt verification.</div>
+        </div>
 
         <!-- DYNAMIC UPI QR CODE BOX -->
         <div id="upiQrBox" class="upi-box">
@@ -188,7 +208,7 @@
             </button>
         {% elif can_pay %}
             <button type="button" id="confirmPayBtn" class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">
-                Submit Payment for Verification
+                {% if razorpay_enabled %}Pay Now with Razorpay{% else %}Submit Payment for Verification{% endif %}
             </button>
         {% elif has_unserved %}
             <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
@@ -222,12 +242,14 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="{% static 'js/cart.js' %}?v=5"></script>
 <script>
     const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
     const TABLE_SLUG = "{{ table.slug|escapejs }}";
+    const RAZORPAY_ENABLED = {% if razorpay_enabled %}true{% else %}false{% endif %};
     const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t{{ table.number }}`;
     let currentTip = 0;
     let previewSyncTimer = null;
@@ -249,7 +271,7 @@
 
     function savePrefs() {
         const splitVal = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
-        const methodVal = document.getElementById("payMethod")?.value || "UPI";
+        const methodVal = document.getElementById("payMethod")?.value || (RAZORPAY_ENABLED ? "RAZORPAY" : "UPI");
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
             tip: currentTip,
             split: splitVal,
@@ -264,8 +286,9 @@
             if (saved.split && document.getElementById("splitCount")) {
                 document.getElementById("splitCount").value = saved.split;
             }
-            if (saved.method && document.getElementById("payMethod")) {
-                document.getElementById("payMethod").value = saved.method;
+            const methodSelect = document.getElementById("payMethod");
+            if (saved.method && methodSelect && Array.from(methodSelect.options).some(o => o.value === saved.method)) {
+                methodSelect.value = saved.method;
             }
             if (typeof saved.tip === "number" && saved.tip > 0) {
                 currentTip = saved.tip;
@@ -365,15 +388,110 @@
 
         const method = document.getElementById("payMethod")?.value || "UPI";
         const upiBox = document.getElementById("upiQrBox");
-        if (method === "UPI" && grandTotal > 0) {
-            upiBox.style.display = "block";
+        const rzpBox = document.getElementById("rzpInfoBox");
+        const payBtn = document.getElementById("confirmPayBtn");
+
+        if (method === "RAZORPAY") {
+            if (rzpBox) rzpBox.style.display = "block";
+            if (upiBox) upiBox.style.display = "none";
+            if (payBtn) payBtn.textContent = `Pay ₹${grandTotal.toFixed(2)} with Razorpay`;
+        } else if (method === "UPI" && grandTotal > 0) {
+            if (rzpBox) rzpBox.style.display = "none";
+            if (upiBox) upiBox.style.display = "block";
+            if (payBtn) payBtn.textContent = "Submit Payment for Verification";
             const upiUri = `upi://pay?pa=${encodeURIComponent(RESTAURANT_UPI_ID)}&pn=${encodeURIComponent(RESTAURANT_NAME)}&am=${perPerson}&cu=INR&tn=${encodeURIComponent("Table {{ table.number }} Bill")}`;
             document.getElementById("upiQrImg").src =
                 `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}`;
             document.getElementById("upiPayLabel").textContent =
                 split > 1 ? `Pay Per Person (${split} way): ₹${perPerson}` : `Pay Total: ₹${perPerson}`;
         } else {
-            upiBox.style.display = "none";
+            if (rzpBox) rzpBox.style.display = "none";
+            if (upiBox) upiBox.style.display = "none";
+            if (payBtn) payBtn.textContent = "Submit Payment for Verification";
+        }
+    }
+
+    async function payWithRazorpay(tableSlug, splitCount) {
+        const btn = document.getElementById("confirmPayBtn");
+        btn.disabled = true;
+        btn.textContent = "Opening Razorpay...";
+
+        try {
+            const createRes = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/razorpay/create/`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getSafeCSRFToken(),
+                },
+                body: JSON.stringify({
+                    tip: currentTip,
+                    split_count: splitCount,
+                }),
+            });
+
+            const orderData = await createRes.json().catch(() => null);
+            if (!createRes.ok || !orderData?.ok) {
+                throw new Error(orderData?.error || `Server returned ${createRes.status}`);
+            }
+
+            if (typeof Razorpay === "undefined") {
+                throw new Error("Razorpay SDK failed to load. Please check internet connection.");
+            }
+
+            const options = {
+                key: orderData.key_id,
+                amount: orderData.amount,
+                currency: orderData.currency || "INR",
+                name: orderData.restaurant_name || RESTAURANT_NAME,
+                description: `Table {{ table.number }} Dining Bill`,
+                order_id: orderData.razorpay_order_id,
+                handler: async function (response) {
+                    btn.textContent = "Verifying Payment...";
+                    const verifyRes = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/razorpay/verify/`, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": getSafeCSRFToken(),
+                        },
+                        body: JSON.stringify({
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_signature: response.razorpay_signature,
+                        }),
+                    });
+                    const verifyData = await verifyRes.json().catch(() => null);
+                    if (verifyRes.ok && verifyData?.ok) {
+                        sessionStorage.removeItem(STORAGE_KEY);
+                        localStorage.removeItem(`table_perk_${RESTRO_SLUG}_{{ table.number }}`);
+                        window.location.reload();
+                    } else {
+                        alert(verifyData?.error || "Payment verification failed. Contact manager.");
+                        btn.disabled = false;
+                        updateCheckoutUI(false);
+                    }
+                },
+                modal: {
+                    ondismiss: function () {
+                        btn.disabled = false;
+                        updateCheckoutUI(false);
+                    }
+                },
+                theme: {
+                    color: "#10b981"
+                }
+            };
+
+            const rzp = new Razorpay(options);
+            rzp.on("payment.failed", function (resp) {
+                alert(resp.error?.description || "Payment failed. Please try again.");
+                btn.disabled = false;
+                updateCheckoutUI(false);
+            });
+            rzp.open();
+        } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            updateCheckoutUI(false);
         }
     }
 
@@ -381,6 +499,10 @@
         const btn = document.getElementById("confirmPayBtn");
         const splitCount = Math.max(1, Math.min(50, parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1));
         const method = document.getElementById("payMethod")?.value || "UPI";
+
+        if (method === "RAZORPAY") {
+            return payWithRazorpay(tableSlug, splitCount);
+        }
 
         btn.disabled = true;
         btn.textContent = "Submitting Payment...";
@@ -417,11 +539,11 @@
         }
     }
 
-    // 1. Live WebSocket for instant updates when manager opens bill or confirms payment
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
+        let ckSocket = null;
         function connect() {
-            const ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
+            ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
             ckSocket.onmessage = (e) => {
                 try {
                     const data = JSON.parse(e.data);
@@ -442,9 +564,9 @@
             ckSocket.onclose = () => setTimeout(connect, 2000);
         }
         connect();
+        window._ckSocketRef = () => ckSocket;
     })();
 
-    // 2. Fallback poll ONLY while locked or awaiting cashier (never reloads while customer is typing tip/split)
     let isCheckingState = false;
     async function checkCheckoutStateChange() {
         if (isCheckingState || !INITIAL_STATE.hasOrders || INITIAL_STATE.canPay) return;
@@ -482,7 +604,12 @@
             checkCheckoutStateChange();
         }
     });
-    setInterval(checkCheckoutStateChange, 5000);
+    setInterval(() => {
+        const sock = window._ckSocketRef ? window._ckSocketRef() : null;
+        if (!sock || sock.readyState !== WebSocket.OPEN) {
+            checkCheckoutStateChange();
+        }
+    }, 6000);
 
     document.addEventListener("DOMContentLoaded", () => {
         restorePrefs();

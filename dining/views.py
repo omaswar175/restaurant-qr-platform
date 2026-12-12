@@ -1,10 +1,15 @@
 import base64
 import csv
+import hashlib
+import hmac
 import io
 import json
 import logging
 import math
+import os
 import threading
+import urllib.error
+import urllib.request
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 import qrcode
@@ -32,6 +37,12 @@ from .models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def get_razorpay_credentials():
+    key_id = (getattr(settings, "RAZORPAY_KEY_ID", "") or os.environ.get("RAZORPAY_KEY_ID", "")).strip()
+    key_secret = (getattr(settings, "RAZORPAY_KEY_SECRET", "") or os.environ.get("RAZORPAY_KEY_SECRET", "")).strip()
+    return key_id, key_secret
 
 
 def get_restaurant_or_404(restro_slug):
@@ -197,6 +208,7 @@ def estimate_wait_minutes(tables):
 
 
 def base_context(restaurant):
+    rzp_key_id, _ = get_razorpay_credentials()
     return {
         "brand_name": getattr(settings, "BRAND_NAME", "TableFlow"),
         "restaurant": restaurant,
@@ -205,6 +217,8 @@ def base_context(restaurant):
         "restaurant_upi_id": restaurant.upi_id or "restaurant@upi",
         "gst_percent": restaurant.gst_percent,
         "enforce_geofence": restaurant.enforce_geofence,
+        "razorpay_key_id": rzp_key_id,
+        "razorpay_enabled": bool(rzp_key_id),
     }
 
 
@@ -668,9 +682,8 @@ def api_update_order_status(request, restro_slug, order_id):
     if new_status == "PREPARING":
         order.prep_started_at = timezone.now()
         update_fields.append("prep_started_at")
-        if est_mins is not None:
-            order.estimated_mins = safe_int(est_mins, default=15, min_val=1, max_val=180)
-            update_fields.append("estimated_mins")
+        order.estimated_mins = safe_int(est_mins, default=15, min_val=1, max_val=180)
+        update_fields.append("estimated_mins")
 
     order.save(update_fields=update_fields)
 
@@ -700,7 +713,12 @@ def api_update_order_status(request, restro_slug, order_id):
         "estimated_mins": order.estimated_mins,
         "prep_started_at": order.prep_started_at.isoformat() if order.prep_started_at else None,
     })
-    return JsonResponse({"ok": True})
+    return JsonResponse({
+        "ok": True,
+        "status": order.status,
+        "estimated_mins": order.estimated_mins,
+        "prep_started_at": order.prep_started_at.isoformat() if order.prep_started_at else None,
+    })
 
 
 @require_POST
@@ -744,7 +762,7 @@ def api_complete_payment(request, restro_slug, table_slug):
     tip = safe_decimal(data.get("tip", 0), default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=Decimal("50000.00"))
     split_count = safe_int(data.get("split_count", 1), default=1, min_val=1, max_val=50)
     method = str(data.get("payment_method", "UPI")).upper()
-    if method not in {"UPI", "CARD", "CASH"}:
+    if method not in {"UPI", "CARD", "CASH", "RAZORPAY"}:
         method = "UPI"
 
     if data.get("preview_only"):
@@ -796,6 +814,145 @@ def api_complete_payment(request, restro_slug, table_slug):
         "status": "BILL",
     })
     return JsonResponse({"ok": True, "pending_verification": True})
+
+
+@require_POST
+def api_razorpay_create_order(request, restro_slug, table_slug):
+    restaurant = get_restaurant_or_404(restro_slug)
+    key_id, key_secret = get_razorpay_credentials()
+    if not key_id or not key_secret:
+        return JsonResponse({"error": "Razorpay is not configured on the server yet."}, status=503)
+
+    if is_rate_limited(request, f"rzp_create:{restaurant.slug}:{table_slug}", limit=8, window_secs=60):
+        return JsonResponse({"error": "Too many payment requests. Please wait a moment."}, status=429)
+
+    table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
+    unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").order_by("created_at"))
+    if not unpaid:
+        return JsonResponse({"error": "No unpaid orders for this table."}, status=400)
+
+    if any(o.status in ("PENDING", "PREPARING") for o in unpaid):
+        return JsonResponse({"error": "Your order is still in the kitchen."}, status=400)
+    if any(not o.bill_approved for o in unpaid):
+        return JsonResponse({"error": "Waiting for manager to approve and open the bill."}, status=403)
+
+    data = parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+
+    tip = safe_decimal(data.get("tip", 0), default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=Decimal("50000.00"))
+    split_count = safe_int(data.get("split_count", 1), default=1, min_val=1, max_val=50)
+
+    subtotal = sum((o.total_amount for o in unpaid), Decimal("0.00"))
+    gst_amount = compute_gst_amount(subtotal, restaurant)
+    grand_total = subtotal + gst_amount + tip
+
+    if grand_total < Decimal("1.00"):
+        return JsonResponse({"error": "Minimum online payment amount is ₹1.00."}, status=400)
+
+    amount_paise = int((grand_total * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    receipt_ref = f"{restaurant.slug[:15]}_t{table.number}_{int(timezone.now().timestamp())}"[:40]
+
+    rzp_payload = json.dumps({
+        "amount": amount_paise,
+        "currency": "INR",
+        "receipt": receipt_ref,
+        "notes": {
+            "restaurant": restaurant.slug,
+            "table": str(table.number),
+            "split_count": str(split_count),
+        },
+    }).encode("utf-8")
+
+    auth_token = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("utf-8")
+    req = urllib.request.Request(
+        "https://api.razorpay.com/v1/orders",
+        data=rzp_payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Basic {auth_token}",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            rzp_order = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="ignore")
+        logger.error("Razorpay order creation failed (%s): %s", err.code, detail)
+        return JsonResponse({"error": "Unable to initiate Razorpay payment. Check API keys."}, status=502)
+    except Exception as exc:
+        logger.error("Razorpay network error: %s", exc)
+        return JsonResponse({"error": "Payment gateway connection timed out. Please try again."}, status=502)
+
+    with transaction.atomic():
+        for idx, order in enumerate(unpaid):
+            order.split_count = split_count
+            order.tip_amount = tip if idx == 0 else Decimal("0.00")
+            order.save(update_fields=["split_count", "tip_amount"])
+
+    return JsonResponse({
+        "ok": True,
+        "key_id": key_id,
+        "razorpay_order_id": rzp_order.get("id"),
+        "amount": amount_paise,
+        "currency": "INR",
+        "restaurant_name": restaurant.name,
+        "table_number": table.number,
+    })
+
+
+@require_POST
+def api_razorpay_verify(request, restro_slug, table_slug):
+    restaurant = get_restaurant_or_404(restro_slug)
+    _, key_secret = get_razorpay_credentials()
+    if not key_secret:
+        return JsonResponse({"error": "Razorpay is not configured on the server."}, status=503)
+
+    table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
+    data = parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+
+    rzp_order_id = str(data.get("razorpay_order_id", "")).strip()
+    rzp_payment_id = str(data.get("razorpay_payment_id", "")).strip()
+    rzp_signature = str(data.get("razorpay_signature", "")).strip()
+
+    if not rzp_order_id or not rzp_payment_id or not rzp_signature:
+        return JsonResponse({"error": "Incomplete Razorpay verification payload."}, status=400)
+
+    expected_sig = hmac.new(
+        key_secret.encode("utf-8"),
+        f"{rzp_order_id}|{rzp_payment_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_sig, rzp_signature):
+        logger.warning("Invalid Razorpay signature for %s table %s", restaurant.slug, table.number)
+        return JsonResponse({"error": "Payment signature verification failed."}, status=400)
+
+    unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").order_by("created_at"))
+    if unpaid:
+        with transaction.atomic():
+            for order in unpaid:
+                order.status = "PAID"
+                order.payment_method = "RAZORPAY"
+                order.save()
+
+            table.status = "AVAILABLE"
+            table.save(update_fields=["status"])
+
+        next_family = get_best_waitlist_match(restaurant, table)
+        broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
+        broadcast_live(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": "AVAILABLE",
+            "suggested_guest": f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None,
+        })
+
+    return JsonResponse({"ok": True, "paid": True, "payment_id": rzp_payment_id})
 
 
 @restaurant_staff_required(require_manager=True)
@@ -1110,7 +1267,7 @@ def manager_dashboard(request, restro_slug):
     month_revenue = month_food_revenue + month_gst_revenue + month_tip_revenue
 
     upi_total = sum(
-        (o.total_amount + compute_gst_amount(o.total_amount, restaurant) + o.tip_amount for o in selected_paid_qs.filter(payment_method="UPI")),
+        (o.total_amount + compute_gst_amount(o.total_amount, restaurant) + o.tip_amount for o in selected_paid_qs.filter(payment_method__in=["UPI", "RAZORPAY"])),
         Decimal("0.00"),
     )
     card_total = sum(

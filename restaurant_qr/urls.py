@@ -20,6 +20,8 @@ urlpatterns = [
     path("<slug:restro_slug>/api/t/<slug:table_slug>/order/", views.api_place_order, name="api_place_order"),
     path("<slug:restro_slug>/api/t/<slug:table_slug>/alert/", views.api_call_waiter, name="api_call_waiter"),
     path("<slug:restro_slug>/api/t/<slug:table_slug>/pay/", views.api_complete_payment, name="api_complete_payment"),
+    path("<slug:restro_slug>/api/t/<slug:table_slug>/razorpay/create/", views.api_razorpay_create_order, name="api_razorpay_create_order"),
+    path("<slug:restro_slug>/api/t/<slug:table_slug>/razorpay/verify/", views.api_razorpay_verify, name="api_razorpay_verify"),
     path("<slug:restro_slug>/api/order/<int:order_id>/status/", views.api_update_order_status, name="api_update_order_status"),
     path("<slug:restro_slug>/api/alert/<int:alert_id>/resolve/", views.api_resolve_alert, name="api_resolve_alert"),
 

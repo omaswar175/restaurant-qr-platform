@@ -200,7 +200,6 @@
         background: #fde68a;
     }
 
-    /* NON-VEG TAB ACCENT */
     .tab.non-veg-tab {
         border-color: #fca5a5;
         color: #b91c1c;
@@ -212,7 +211,6 @@
         color: #ffffff;
     }
 
-    /* DISH EXTRAS & NOTE CONTROLS */
     .addon-chips {
         display: flex;
         flex-wrap: wrap;
@@ -249,7 +247,6 @@
         color: #0f172a;
     }
 
-    /* MULTI-GENERATIONAL TABLE PLAY HUB */
     .game-modal {
         width: min(96vw, 490px);
         max-height: 92vh;
@@ -359,7 +356,6 @@
         border-color: #fbbf24;
     }
 
-    /* Senior-friendly large controls */
     .mg-card {
         background: #1e293b;
         border: 1px solid #334155;
@@ -397,7 +393,6 @@
         cursor: pointer;
     }
 
-    /* 1. Grid (Tic-Tac-Toe) */
     .ttt-board {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -416,7 +411,6 @@
         cursor: pointer;
     }
 
-    /* 2. Generational Clash Trivia */
     .era-pills {
         display: flex;
         gap: 6px;
@@ -454,7 +448,6 @@
     .trivia-opt.correct { background: #065f46; border-color: #10b981; color: #ecfdf5; }
     .trivia-opt.wrong { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
 
-    /* 3. Desi Dumb Charades */
     .charades-card {
         background: linear-gradient(135deg, #1e1b4b, #312e81);
         border: 2px solid #818cf8;
@@ -471,7 +464,6 @@
         margin: 8px 0;
     }
 
-    /* 4. Family Polls */
     .poll-choice {
         position: relative;
         overflow: hidden;
@@ -554,7 +546,7 @@
         </div>
         {% for order in active_orders %}
         <div class="tracker-row" id="cust-order-{{ order.id }}" style="padding:8px 0; border-bottom:1px dashed #cbd5e1;">
-            <div>
+            <div class="tracker-order-main">
                 <div><strong>Order #{{ order.token_number }}</strong> — <span class="order-status-text">
                     {% if order.status == 'PREPARING' %}
                         🔥 Chef is cooking ({{ order.estimated_mins|default:15 }} mins)
@@ -564,9 +556,11 @@
                         ⏳ Sent to Kitchen
                     {% endif %}
                 </span></div>
+                <div class="cust-timer-slot">
                 {% if order.status == 'PREPARING' and order.prep_started_at %}
-                <small class="cust-countdown" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}" style="color:#ea580c; font-weight:700;"></small>
+                <small class="cust-countdown" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}" style="color:#ea580c; font-weight:700;">⏱ Estimated time remaining: {{ order.estimated_mins|default:15 }}m 00s</small>
                 {% endif %}
+                </div>
             </div>
             <span>₹{{ order.total_amount }}</span>
         </div>
@@ -662,7 +656,6 @@
         </div>
     </div>
 
-    <!-- SLIM LIVE KITCHEN PROGRESS BAR -->
     <div class="lounge-progress" id="loungeProgressBox">
         <div style="display:flex; justify-content:space-between; align-items:center;">
             <span id="loungeOrderLabel" style="color:#cbd5e1; font-weight:700;">🍽️ Kitchen Status</span>
@@ -677,18 +670,15 @@
         </div>
     </div>
 
-    <!-- AUTO-PAUSE ON FOOD ARRIVAL BANNER -->
     <div id="foodArrivalBanner" class="food-arrival-banner">
         🍽️ Your food is arriving! Scores paused — enjoy your meal!
     </div>
 
-    <!-- PLAYER NAME & ONE-SCAN ROOM SHARE -->
     <div class="player-sync-bar">
         <input type="text" id="playerNameInput" placeholder="Your Name (e.g., Dada, Mom, Aarav)">
         <button type="button" class="btn-room-share" onclick="copyTableRoomLink()">🔗 Invite Family</button>
     </div>
 
-    <!-- 4 GAME TABS (GRID, TRIVIA, CHARADES, FAMILY POLL) -->
     <div class="game-tabs">
         <button type="button" class="g-tab active" data-tab="ttt" onclick="switchGameTab('ttt', this, true)">⭕❌ Grid</button>
         <button type="button" class="g-tab" data-tab="trivia" onclick="switchGameTab('trivia', this, true)">🎬 Trivia</button>
@@ -696,7 +686,6 @@
         <button type="button" class="g-tab" data-tab="polls" onclick="switchGameTab('polls', this, true)">🗳️ Family Poll</button>
     </div>
 
-    <!-- 1. GRID (TIC-TAC-TOE — LIVE MULTI-PHONE SYNC OR VS CHEF BOT) -->
     <div id="game-ttt" class="game-pane">
         <div class="mg-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.88rem;">
@@ -714,7 +703,6 @@
         </div>
     </div>
 
-    <!-- 2. GENERATIONAL CLASH TRIVIA -->
     <div id="game-trivia" class="game-pane" style="display:none;">
         <div class="mg-card">
             <div class="era-pills" id="eraPills">
@@ -736,7 +724,6 @@
         </div>
     </div>
 
-    <!-- 3. DESI DUMB CHARADES / HEADS UP! -->
     <div id="game-charades" class="game-pane" style="display:none;">
         <div class="mg-card">
             <div style="display:flex; gap:6px; margin-bottom:8px;">
@@ -762,7 +749,6 @@
         </div>
     </div>
 
-    <!-- 4. FAMILY POLLS ("WHO IN THE FAMILY?") -->
     <div id="game-polls" class="game-pane" style="display:none;">
         <div class="mg-card">
             <div style="font-size:0.78rem; color:#fbbf24; font-weight:800; text-transform:uppercase;">LIVE FAMILY VOTE • ANONYMOUS</div>
@@ -801,7 +787,6 @@
 <script>
 const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 
-// Collect selected add-ons + free extra request note and add to cart
 window.addDishWithExtras = function (itemId, name, basePrice) {
     const selectedCustomizations = [];
     document.querySelectorAll(`.addon-cb-${itemId}:checked`).forEach(cb => {
@@ -824,7 +809,6 @@ window.addDishWithExtras = function (itemId, name, basePrice) {
     }
 };
 
-// Menu Category + Dedicated Non-Veg Section Filter
 window.filterMenu = function (category, btn) {
     document.querySelectorAll(".category-tabs .tab").forEach(t => t.classList.remove("active"));
     if (btn) btn.classList.add("active");
@@ -1058,7 +1042,6 @@ function switchGameTab(tabId, btn, broadcast = false) {
     }
 }
 
-// --- 1. GRID (TIC-TAC-TOE — REAL-TIME MULTI-PHONE 2P & VS CHEF BOT) ---
 let tttCells = Array(9).fill("");
 let tttTurn = "X";
 let tttOver = false;
@@ -1148,9 +1131,7 @@ function playTTTMove(idx) {
                 return;
             }
         }
-        if (tttTurn !== myTTTSymbol) {
-            return;
-        }
+        if (tttTurn !== myTTTSymbol) return;
 
         tttCells[idx] = myTTTSymbol;
         tttTurn = myTTTSymbol === "X" ? "O" : "X";
@@ -1207,7 +1188,6 @@ function resetTTT(broadcast) {
     }
 }
 
-// --- 2. GENERATIONAL CLASH TRIVIA ---
 const triviaQuestions = [
     {
         era: "70S",
@@ -1334,7 +1314,6 @@ function renderLeaderboard() {
         entries.map(([name, pts], i) => `${i === 0 ? "👑" : "•"} ${name}: <strong>${pts}</strong>`).join(" &nbsp;|&nbsp; ");
 }
 
-// --- 3. DESI DUMB CHARADES / HEADS UP! ---
 const charadesBank = {
     FOOD: [
         "Pani Puri (Golgappa)",
@@ -1392,7 +1371,6 @@ function scoreCharades(guessedRight) {
     nextCharadesCard(false, true);
 }
 
-// --- 4. FAMILY POLLS ("WHO IN THE FAMILY?") ---
 const familyPolls = [
     {
         qEN: "Who in the family takes the longest to get ready for dinner?",
@@ -1467,19 +1445,58 @@ function nextFamilyPoll() {
     sendTableGameEvent({ event: "GAME_POLL_NEXT", pollIdx });
 }
 
-// Live countdown on customer phone
-setInterval(() => {
+// Live countdown on customer phone (resilient to minor client/server clock drift)
+function tickCustomerCountdowns() {
     document.querySelectorAll(".cust-countdown[data-start]").forEach(el => {
-        const start = new Date(el.dataset.start).getTime();
-        const totalMs = parseInt(el.dataset.mins, 10) * 60000;
+        const parsedStart = new Date(el.dataset.start).getTime();
+        const start = Number.isFinite(parsedStart) ? Math.min(parsedStart, Date.now()) : Date.now();
+        const totalMs = (parseInt(el.dataset.mins, 10) || 15) * 60000;
         const leftMs = Math.max(0, (start + totalMs) - Date.now());
         const mins = Math.floor(leftMs / 60000);
         const secs = Math.floor((leftMs % 60000) / 1000).toString().padStart(2, "0");
         el.textContent = leftMs > 0 ? `⏱ Estimated time remaining: ${mins}m ${secs}s` : `🍽️ Finishing up now!`;
     });
-}, 1000);
+}
+setInterval(tickCustomerCountdowns, 1000);
+document.addEventListener("DOMContentLoaded", tickCustomerCountdowns);
 
-// Auto-open Table Play Hub if joined via ?play=1 invite link
+function applyOrderStatusInstant(data) {
+    const orderRow = document.getElementById(`cust-order-${data.order_id}`);
+    if (!orderRow) return false;
+
+    const statusEl = orderRow.querySelector(".order-status-text");
+    const timerSlot = orderRow.querySelector(".cust-timer-slot");
+    const mins = data.estimated_mins || 15;
+    const startIso = data.prep_started_at || new Date().toISOString();
+
+    if (data.status === "PREPARING") {
+        if (statusEl) statusEl.textContent = `🔥 Chef is cooking (${mins} mins)`;
+        if (timerSlot) {
+            timerSlot.innerHTML = `<small class="cust-countdown" data-start="${startIso}" data-mins="${mins}" style="color:#ea580c; font-weight:700;">⏱ Estimated time remaining: ${mins}m 00s</small>`;
+        }
+        const stepPrep = document.getElementById("stepPreparing");
+        const etaBadge = document.getElementById("loungeEtaBadge");
+        if (stepPrep) stepPrep.classList.add("active");
+        if (etaBadge) etaBadge.textContent = `${mins} mins`;
+        tickCustomerCountdowns();
+        return true;
+    }
+
+    if (data.status === "READY" || data.status === "SERVED") {
+        if (statusEl) statusEl.textContent = "✅ Ready to Serve!";
+        if (timerSlot) timerSlot.innerHTML = "";
+        const stepPrep = document.getElementById("stepPreparing");
+        const stepPlating = document.getElementById("stepPlating");
+        if (stepPrep) {
+            stepPrep.classList.remove("active");
+            stepPrep.classList.add("done");
+        }
+        if (stepPlating) stepPlating.classList.add("done");
+        return true;
+    }
+    return false;
+}
+
 if (new URLSearchParams(window.location.search).get("play") === "1") {
     window.addEventListener("DOMContentLoaded", () => {
         enterFullMenu();
@@ -1487,9 +1504,6 @@ if (new URLSearchParams(window.location.search).get("play") === "1") {
     });
 }
 
-// =========================================================
-// SILENT LIVE TRACKER SYNC (NO FULL PAGE RELOAD ON PHONE)
-// =========================================================
 let isTrackerSyncing = false;
 async function syncCustomerOrderTracker() {
     if (isTrackerSyncing) return;
@@ -1504,6 +1518,7 @@ async function syncCustomerOrderTracker() {
         const currentSlot = document.getElementById("liveTrackerSlot");
         if (freshSlot && currentSlot && freshSlot.innerHTML !== currentSlot.innerHTML) {
             currentSlot.innerHTML = freshSlot.innerHTML;
+            tickCustomerCountdowns();
         }
 
         const freshProgress = doc.getElementById("loungeProgressBox");
@@ -1534,9 +1549,6 @@ document.addEventListener("visibilitychange", () => {
     }
 });
 
-// =========================================================
-// AUTO-RECONNECTING MULTI-PHONE WEBSOCKET + MESSAGE QUEUE
-// =========================================================
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
 let custSocket = null;
 let outboundQueue = [];
@@ -1664,7 +1676,12 @@ function connectCustomerWebSocket() {
         }
         if (!isSameTableRoom(data)) return;
 
-        if (data.event === "ORDER_STATUS" || data.event === "NEW_ORDER") {
+        if (data.event === "ORDER_STATUS") {
+            applyOrderStatusInstant(data);
+            syncCustomerOrderTracker();
+            return;
+        }
+        if (data.event === "NEW_ORDER") {
             syncCustomerOrderTracker();
             return;
         }

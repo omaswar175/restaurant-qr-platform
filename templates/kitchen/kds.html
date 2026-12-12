@@ -4,7 +4,6 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
-    /* Full-bleed responsive scaling for Laptop, Tablet & Kitchen TV */
     body {
         background: #0b1120;
         color: #f8fafc;
@@ -91,7 +90,6 @@
         background: #334155;
     }
 
-    /* Multi-column auto-fit grid: 1 col on phone, 2-3 on laptop, 4-5 on large TV */
     .kds-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(clamp(300px, 22vw, 410px), 1fr));
@@ -265,6 +263,8 @@
 
 {% block content %}
 <div class="dashboard-shell">
+    <div style="display:none;">{% csrf_token %}</div>
+
     <div class="kds-header">
         <div class="kds-title-group">
             <h1>🔥 Live KDS — {{ restaurant_name }}</h1>
@@ -293,7 +293,7 @@
                     <span id="status-label-{{ order.id }}">
                         {% if order.status == 'PREPARING' %}
                             <span class="timer-badge" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}">
-                                🔥 Cooking ({{ order.estimated_mins|default:15 }}m)
+                                🔥 {{ order.estimated_mins|default:15 }}:00 left
                             </span>
                         {% else %}
                             <span class="ticket-status-tag">New Order</span>
@@ -324,7 +324,7 @@
                 {% endfor %}
             </div>
 
-            <div>
+            <div class="ticket-actions">
                 {% if order.status == 'PENDING' %}
                 <div class="eta-pills" data-order="{{ order.id }}">
                     <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 5, this)">5 min</button>
@@ -355,7 +355,17 @@ const selectedEtas = {};
 let audioCtx = null;
 let isMutating = false;
 
-// Live Kitchen TV Clock
+function getSafeCSRFToken() {
+    if (typeof getCSRFToken === "function") {
+        const t = getCSRFToken();
+        if (t) return t;
+    }
+    const input = document.querySelector("[name=csrfmiddlewaretoken]");
+    if (input && input.value) return input.value;
+    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : "";
+}
+
 function updateKDSClock() {
     const el = document.getElementById("kdsLiveClock");
     if (!el) return;
@@ -364,7 +374,6 @@ function updateKDSClock() {
 updateKDSClock();
 setInterval(updateKDSClock, 1000);
 
-// Fullscreen toggle for wall-mounted TVs and kitchen monitors
 function toggleTVFullscreen() {
     const btn = document.getElementById("fullscreenBtn");
     if (!document.fullscreenElement) {
@@ -378,7 +387,6 @@ function toggleTVFullscreen() {
     }
 }
 
-// Keep kitchen TV / tablet screen awake during service
 async function keepScreenAwake() {
     try {
         if ("wakeLock" in navigator) {
@@ -450,9 +458,7 @@ function playLoudKitchenBell() {
             osc.start(now + idx * 0.16);
             osc.stop(now + idx * 0.16 + 0.55);
         });
-    } catch (e) {
-        console.warn("Bell audio blocked until click:", e);
-    }
+    } catch (e) {}
 }
 
 function formatSpokenOrder(tableNumber, items) {
@@ -529,10 +535,42 @@ function updateTicketCountPill() {
     }
 }
 
+function tickAllTimers() {
+    document.querySelectorAll(".timer-badge[data-start]").forEach(el => {
+        const parsedStart = new Date(el.dataset.start).getTime();
+        const start = Number.isFinite(parsedStart) ? Math.min(parsedStart, Date.now()) : Date.now();
+        const totalMs = (parseInt(el.dataset.mins, 10) || 15) * 60000;
+        const leftMs = Math.max(0, (start + totalMs) - Date.now());
+        const mins = Math.floor(leftMs / 60000);
+        const secs = Math.floor((leftMs % 60000) / 1000).toString().padStart(2, "0");
+        el.textContent = leftMs > 0 ? `🔥 ${mins}:${secs} left` : `⚠️ Due Now`;
+    });
+}
+setInterval(tickAllTimers, 1000);
+document.addEventListener("DOMContentLoaded", tickAllTimers);
+
+function renderPreparingTicketUI(orderId, mins, startIso) {
+    const ticketEl = document.getElementById(`ticket-${orderId}`);
+    if (!ticketEl) return;
+    ticketEl.classList.add("preparing");
+
+    const labelEl = document.getElementById(`status-label-${orderId}`);
+    if (labelEl) {
+        labelEl.innerHTML = `<span class="timer-badge" data-start="${startIso}" data-mins="${mins}">🔥 ${mins}:00 left</span>`;
+    }
+
+    const actionsEl = ticketEl.querySelector(".ticket-actions");
+    if (actionsEl) {
+        actionsEl.innerHTML = `<button type="button" class="btn-ready" onclick="markReady(${orderId}, this)">✓ Mark Ready to Serve</button>`;
+    }
+    tickAllTimers();
+}
+
 async function startCooking(orderId, btnEl) {
     if (isMutating) return;
     isMutating = true;
     const btn = btnEl || document.querySelector(`#ticket-${orderId} .btn-start`);
+    const mins = selectedEtas[orderId] || 15;
     if (btn) {
         btn.disabled = true;
         btn.style.opacity = "0.75";
@@ -540,12 +578,30 @@ async function startCooking(orderId, btnEl) {
     }
 
     try {
-        const mins = selectedEtas[orderId] || 15;
-        await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
+        const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
             method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getSafeCSRFToken(),
+            },
             body: JSON.stringify({ status: "PREPARING", estimated_mins: mins })
         });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        renderPreparingTicketUI(
+            orderId,
+            data.estimated_mins || mins,
+            data.prep_started_at || new Date().toISOString()
+        );
+    } catch (err) {
+        alert("Could not start cooking timer. Please check your connection and try again.");
+        if (btn) {
+            btn.disabled = false;
+            btn.style.opacity = "";
+            btn.textContent = "👨‍🍳 Start Cooking";
+        }
     } finally {
         isMutating = false;
         syncKdsTickets(false);
@@ -568,7 +624,10 @@ async function markReady(orderId, btnEl) {
     try {
         const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
             method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRFToken": getCSRFToken() },
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getSafeCSRFToken(),
+            },
             body: JSON.stringify({ status: "READY" })
         });
         if (res.ok) {
@@ -583,17 +642,6 @@ async function markReady(orderId, btnEl) {
         syncKdsTickets(false);
     }
 }
-
-setInterval(() => {
-    document.querySelectorAll(".timer-badge[data-start]").forEach(el => {
-        const start = new Date(el.dataset.start).getTime();
-        const totalMs = parseInt(el.dataset.mins, 10) * 60000;
-        const leftMs = Math.max(0, (start + totalMs) - Date.now());
-        const mins = Math.floor(leftMs / 60000);
-        const secs = Math.floor((leftMs % 60000) / 1000).toString().padStart(2, "0");
-        el.textContent = leftMs > 0 ? `🔥 ${mins}:${secs} left` : `⚠️ Due Now`;
-    });
-}, 1000);
 
 const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
 let kdsSocket = null;
@@ -623,8 +671,8 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
         currentGrid.innerHTML = freshGrid.innerHTML;
         lastKnownOrderIds = new Set(freshTickets.map(el => el.id.replace("ticket-", "")));
         updateTicketCountPill();
+        tickAllTimers();
 
-        // Restore any chosen ETA pills if user had selected one before sync
         Object.entries(selectedEtas).forEach(([ordId, mins]) => {
             const container = currentGrid.querySelector(`.eta-pills[data-order="${ordId}"]`);
             if (container) {
@@ -661,7 +709,6 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
             announceNewOrder(wsFallbackData.table || "", wsFallbackData.items || []);
         }
     } catch (e) {
-        console.warn("KDS sync error:", e);
     } finally {
         isSyncing = false;
     }
@@ -679,10 +726,17 @@ function connectKdsWebSocket() {
                     table: data.table || data.table_number || "",
                     items: data.items || []
                 });
+            } else if (evt === "ORDER_STATUS") {
+                if (data.status === "PREPARING" && data.order_id) {
+                    renderPreparingTicketUI(
+                        data.order_id,
+                        data.estimated_mins || 15,
+                        data.prep_started_at || new Date().toISOString()
+                    );
+                }
+                syncKdsTickets(false);
             }
-        } catch (err) {
-            console.warn("KDS WS parse error:", err);
-        }
+        } catch (err) {}
     };
 
     kdsSocket.onclose = () => {
@@ -695,9 +749,16 @@ function connectKdsWebSocket() {
 }
 connectKdsWebSocket();
 
-// Fallback sync every 10 seconds so it never interferes with active button clicks
 setInterval(() => {
-    syncKdsTickets(false);
-}, 10000);
+    if (!kdsSocket || kdsSocket.readyState !== WebSocket.OPEN) {
+        syncKdsTickets(false);
+    }
+}, 8000);
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+        syncKdsTickets(false);
+    }
+});
 </script>
 {% endblock %}
