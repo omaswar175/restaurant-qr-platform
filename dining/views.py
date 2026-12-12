@@ -191,8 +191,12 @@ def calculate_distance_meters(lat1, lon1, lat2, lon2):
 
 
 def get_best_waitlist_match(restaurant, table):
-    waiting = WaitlistEntry.objects.filter(restaurant=restaurant, status="WAITING")
-    return waiting.filter(party_size__lte=table.capacity).first()
+    waiting = WaitlistEntry.objects.filter(
+        restaurant=restaurant,
+        status="WAITING",
+        party_size__lte=table.capacity,
+    ).order_by("created_at", "id")
+    return waiting.first()
 
 
 def estimate_wait_minutes(tables):
@@ -234,7 +238,10 @@ def get_table_session_epoch(restaurant_slug, table_slug):
     if epoch is None:
         epoch = 1
         cache.set(key, epoch, timeout=None)
-    return int(epoch)
+    try:
+        return int(epoch)
+    except (ValueError, TypeError):
+        return 1
 
 
 def bump_table_session_epoch(restaurant_slug, table_slug):
@@ -355,7 +362,7 @@ def customer_waitlist(request, restro_slug):
             else:
                 entry = candidate
 
-    waiting_list = list(WaitlistEntry.objects.filter(restaurant=restaurant, status="WAITING"))
+    waiting_list = list(WaitlistEntry.objects.filter(restaurant=restaurant, status="WAITING").order_by("created_at", "id"))
     queue_position = None
     if entry and entry.status == "WAITING":
         for idx, item in enumerate(waiting_list, start=1):
@@ -380,9 +387,9 @@ def customer_menu(request, restro_slug, table_slug):
 
     current_epoch = get_table_session_epoch(restaurant.slug, table.slug)
     sess_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
-    user_epoch = request.session.get(sess_key)
+    user_epoch = safe_int(request.session.get(sess_key), default=current_epoch, min_val=0, max_val=1_000_000_000)
 
-    if request.GET.get("ended") == "1" or (user_epoch is not None and int(user_epoch) < current_epoch):
+    if request.GET.get("ended") == "1" or (request.session.get(sess_key) is not None and user_epoch < current_epoch):
         return render(request, "customer/session_ended.html", {
             **base_context(restaurant),
             "table": table,
@@ -530,13 +537,18 @@ def staff_floor_map(request, restro_slug):
             entry = get_object_or_404(WaitlistEntry, id=request.POST.get("entry_id"), restaurant=restaurant)
             table_id = request.POST.get("table_id")
             if table_id:
-                table = get_object_or_404(DiningTable, id=table_id, restaurant=restaurant)
-                entry.status = "SEATED"
-                entry.assigned_table = table
-                entry.save(update_fields=["status", "assigned_table"])
+                with transaction.atomic():
+                    table = get_object_or_404(
+                        DiningTable.objects.select_for_update(),
+                        id=table_id,
+                        restaurant=restaurant,
+                    )
+                    entry.status = "SEATED"
+                    entry.assigned_table = table
+                    entry.save(update_fields=["status", "assigned_table"])
 
-                table.status = "ORDERING"
-                table.save(update_fields=["status"])
+                    table.status = "ORDERING"
+                    table.save(update_fields=["status"])
                 broadcast_live(restaurant.slug, {
                     "event": "TABLE_UPDATE",
                     "table": table.number,
@@ -554,7 +566,7 @@ def staff_floor_map(request, restro_slug):
 
     tables = DiningTable.objects.filter(restaurant=restaurant)
     available_tables = tables.filter(status="AVAILABLE")
-    waitlist = WaitlistEntry.objects.filter(restaurant=restaurant, status="WAITING")
+    waitlist = WaitlistEntry.objects.filter(restaurant=restaurant, status="WAITING").order_by("created_at", "id")
     alerts = ServiceAlert.objects.filter(restaurant=restaurant, is_resolved=False).select_related("table")
     paid_orders = Order.objects.filter(restaurant=restaurant, status="PAID")
     total_revenue = sum(
@@ -612,18 +624,16 @@ def api_place_order(request, restro_slug, table_slug):
     if is_rate_limited(request, f"order:{restaurant.slug}:{table_slug}", limit=12, window_secs=60):
         return JsonResponse({"error": "Too many orders submitted. Please wait a moment."}, status=429)
 
-    table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
     data = parse_json_body(request)
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
-    current_epoch = get_table_session_epoch(restaurant.slug, table.slug)
-    sess_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
-    user_epoch = request.session.get(sess_key)
-    client_epoch = data.get("session_epoch")
-    if (user_epoch is not None and int(user_epoch) < current_epoch) or (
-        client_epoch is not None and int(client_epoch) < current_epoch
-    ):
+    current_epoch = get_table_session_epoch(restaurant.slug, table_slug)
+    sess_key = f"dining_epoch:{restaurant.slug}:{table_slug}"
+    has_user_epoch = request.session.get(sess_key) is not None
+    user_epoch = safe_int(request.session.get(sess_key), default=current_epoch, min_val=0, max_val=1_000_000_000)
+    client_epoch = safe_int(data.get("session_epoch"), default=current_epoch, min_val=0, max_val=1_000_000_000) if data.get("session_epoch") is not None else current_epoch
+    if (has_user_epoch and user_epoch < current_epoch) or client_epoch < current_epoch:
         return JsonResponse(
             {"error": "Your dining session has ended. Please scan the table QR code again to start a new order.", "session_ended": True},
             status=403,
@@ -658,6 +668,11 @@ def api_place_order(request, restro_slug, table_slug):
     menu_map = MenuItem.objects.filter(restaurant=restaurant, id__in=item_ids, is_available=True).in_bulk()
 
     with transaction.atomic():
+        table = get_object_or_404(
+            DiningTable.objects.select_for_update(),
+            restaurant=restaurant,
+            slug=table_slug,
+        )
         order = Order.objects.create(restaurant=restaurant, table=table, status="PENDING", bill_approved=False)
         total = Decimal("0.00")
         serialized_items = []
@@ -741,7 +756,6 @@ def api_call_waiter(request, restro_slug, table_slug):
     if is_rate_limited(request, f"alert:{restaurant.slug}:{table_slug}", limit=6, window_secs=60):
         return JsonResponse({"error": "Alert already sent. Staff will assist you shortly."}, status=429)
 
-    table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
     data = parse_json_body(request)
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
@@ -751,10 +765,16 @@ def api_call_waiter(request, restro_slug, table_slug):
     if alert_type not in valid_types:
         alert_type = "WAITER"
 
-    alert = ServiceAlert.objects.create(restaurant=restaurant, table=table, alert_type=alert_type)
-    new_status = "BILL" if alert_type == "BILL" else "HELP"
-    table.status = new_status
-    table.save(update_fields=["status"])
+    with transaction.atomic():
+        table = get_object_or_404(
+            DiningTable.objects.select_for_update(),
+            restaurant=restaurant,
+            slug=table_slug,
+        )
+        alert = ServiceAlert.objects.create(restaurant=restaurant, table=table, alert_type=alert_type)
+        new_status = "BILL" if alert_type == "BILL" else "HELP"
+        table.status = new_status
+        table.save(update_fields=["status"])
 
     broadcast_live(restaurant.slug, {
         "event": "WAITER_ALERT",
@@ -770,7 +790,6 @@ def api_call_waiter(request, restro_slug, table_slug):
 @restaurant_staff_required(require_manager=False, json_response=True)
 def api_update_order_status(request, restro_slug, order_id):
     restaurant = request.restaurant
-    order = get_object_or_404(Order, id=order_id, restaurant=restaurant)
     data = parse_json_body(request)
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
@@ -781,27 +800,37 @@ def api_update_order_status(request, restro_slug, order_id):
         return JsonResponse({"error": "Invalid order status."}, status=400)
 
     est_mins = data.get("estimated_mins")
-    order.status = new_status
-    update_fields = ["status"]
+    with transaction.atomic():
+        order = get_object_or_404(
+            Order.objects.select_related("table").select_for_update(),
+            id=order_id,
+            restaurant=restaurant,
+        )
+        order.status = new_status
+        update_fields = ["status"]
 
-    if new_status == "PREPARING":
-        order.prep_started_at = timezone.now()
-        update_fields.append("prep_started_at")
-        order.estimated_mins = safe_int(est_mins, default=15, min_val=1, max_val=180)
-        update_fields.append("estimated_mins")
+        if new_status == "PREPARING":
+            order.prep_started_at = timezone.now()
+            update_fields.append("prep_started_at")
+            order.estimated_mins = safe_int(est_mins, default=15, min_val=1, max_val=180)
+            update_fields.append("estimated_mins")
 
-    order.save(update_fields=update_fields)
+        order.save(update_fields=update_fields)
 
-    table = order.table
-    new_table_status = None
-    if new_status == "PREPARING" and table.status not in ("BILL", "HELP"):
-        new_table_status = "PREPARING"
-    elif new_status in ("READY", "SERVED") and table.status not in ("BILL", "HELP"):
-        new_table_status = "EATING"
+        table = DiningTable.objects.select_for_update().get(id=order.table.id)
+        new_table_status = None
+        if new_status == "PREPARING" and table.status not in ("BILL", "HELP"):
+            new_table_status = "PREPARING"
+        elif new_status in ("READY", "SERVED") and table.status not in ("BILL", "HELP"):
+            new_table_status = "EATING"
 
-    if new_table_status and table.status != new_table_status:
-        table.status = new_table_status
-        table.save(update_fields=["status"])
+        if new_table_status and table.status != new_table_status:
+            table.status = new_table_status
+            table.save(update_fields=["status"])
+        else:
+            new_table_status = None
+
+    if new_table_status:
         broadcast_live(restaurant.slug, {
             "event": "TABLE_UPDATE",
             "table": table.number,
@@ -812,7 +841,7 @@ def api_update_order_status(request, restro_slug, order_id):
         "event": "ORDER_STATUS",
         "order_id": order.id,
         "token_number": order.token_number,
-        "table": order.table.number,
+        "table": table.number,
         "status": order.status,
         "status_display": order.get_status_display(),
         "estimated_mins": order.estimated_mins,
@@ -830,15 +859,18 @@ def api_update_order_status(request, restro_slug, order_id):
 @restaurant_staff_required(require_manager=False, json_response=True)
 def api_delete_order(request, restro_slug, order_id):
     restaurant = request.restaurant
-    order = get_object_or_404(Order, id=order_id, restaurant=restaurant)
-    if order.status == "PAID":
-        return JsonResponse({"error": "Cannot delete an already paid order."}, status=400)
-
-    table = order.table
-    deleted_order_id = order.id
-    deleted_token = order.token_number
-
     with transaction.atomic():
+        order = get_object_or_404(
+            Order.objects.select_related("table").select_for_update(),
+            id=order_id,
+            restaurant=restaurant,
+        )
+        if order.status == "PAID":
+            return JsonResponse({"error": "Cannot delete an already paid order."}, status=400)
+
+        table = DiningTable.objects.select_for_update().get(id=order.table.id)
+        deleted_order_id = order.id
+        deleted_token = order.token_number
         order.delete()
         new_table_status = sync_table_status_from_orders(restaurant, table)
 
@@ -864,16 +896,19 @@ def api_delete_order(request, restro_slug, order_id):
 @restaurant_staff_required(require_manager=False, json_response=True)
 def api_delete_order_item(request, restro_slug, item_id):
     restaurant = request.restaurant
-    order_item = get_object_or_404(OrderItem, id=item_id, order__restaurant=restaurant)
-    order = order_item.order
-    if order.status == "PAID":
-        return JsonResponse({"error": "Cannot modify an already paid order."}, status=400)
-
-    table = order.table
-    order_id = order.id
-    token_number = order.token_number
-
     with transaction.atomic():
+        order_item = get_object_or_404(
+            OrderItem.objects.select_related("order__table").select_for_update(),
+            id=item_id,
+            order__restaurant=restaurant,
+        )
+        order = Order.objects.select_for_update().get(id=order_item.order.id)
+        if order.status == "PAID":
+            return JsonResponse({"error": "Cannot modify an already paid order."}, status=400)
+
+        table = DiningTable.objects.select_for_update().get(id=order.table.id)
+        order_id = order.id
+        token_number = order.token_number
         order_item.delete()
         remaining_items = list(order.items.select_related("menu_item").all())
         if not remaining_items:
@@ -918,23 +953,33 @@ def api_delete_order_item(request, restro_slug, item_id):
 @restaurant_staff_required(require_manager=False, json_response=True)
 def api_resolve_alert(request, restro_slug, alert_id):
     restaurant = request.restaurant
-    alert = get_object_or_404(ServiceAlert, id=alert_id, restaurant=restaurant)
-    alert.is_resolved = True
-    alert.save(update_fields=["is_resolved"])
+    with transaction.atomic():
+        alert = get_object_or_404(
+            ServiceAlert.objects.select_related("table").select_for_update(),
+            id=alert_id,
+            restaurant=restaurant,
+        )
+        alert.is_resolved = True
+        alert.save(update_fields=["is_resolved"])
 
-    table = alert.table
-    active_orders = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
-    if active_orders.filter(status__in=["READY", "SERVED"]).exists():
-        restored_status = "EATING"
-    elif active_orders.filter(status="PREPARING").exists():
-        restored_status = "PREPARING"
-    elif active_orders.exists():
-        restored_status = "ORDERING"
-    else:
-        restored_status = "AVAILABLE"
+        table = DiningTable.objects.select_for_update().get(id=alert.table.id)
+        active_orders = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
+        if ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).exists():
+            restored_status = "HELP"
+        elif active_orders.filter(status="PAYMENT_PENDING").exists():
+            restored_status = "BILL"
+        elif active_orders.filter(status__in=["READY", "SERVED"]).exists():
+            restored_status = "EATING"
+        elif active_orders.filter(status="PREPARING").exists():
+            restored_status = "PREPARING"
+        elif active_orders.exists():
+            restored_status = "ORDERING"
+        else:
+            restored_status = "AVAILABLE"
 
-    table.status = restored_status
-    table.save(update_fields=["status"])
+        table.status = restored_status
+        table.save(update_fields=["status"])
+
     broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": restored_status})
     return JsonResponse({"ok": True})
 
@@ -942,12 +987,6 @@ def api_resolve_alert(request, restro_slug, alert_id):
 @require_POST
 def api_complete_payment(request, restro_slug, table_slug):
     restaurant = get_restaurant_or_404(restro_slug)
-    table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
-    unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").order_by("created_at"))
-
-    if not unpaid:
-        return JsonResponse({"error": "No unpaid orders to settle."}, status=400)
-
     data = parse_json_body(request)
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
@@ -960,6 +999,10 @@ def api_complete_payment(request, restro_slug, table_slug):
 
     if data.get("preview_only"):
         with transaction.atomic():
+            table = get_object_or_404(DiningTable.objects.select_for_update(), restaurant=restaurant, slug=table_slug)
+            unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
+            if not unpaid:
+                return JsonResponse({"error": "No unpaid orders to preview."}, status=400)
             for idx, order in enumerate(unpaid):
                 order.split_count = split_count
                 order.tip_amount = tip if idx == 0 else Decimal("0.00")
@@ -974,18 +1017,23 @@ def api_complete_payment(request, restro_slug, table_slug):
     if is_rate_limited(request, f"pay:{restaurant.slug}:{table_slug}", limit=6, window_secs=60):
         return JsonResponse({"error": "Too many payment attempts. Please wait."}, status=429)
 
-    if any(o.status in ("PENDING", "PREPARING") for o in unpaid):
-        return JsonResponse(
-            {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
-            status=400,
-        )
-    if any(not o.bill_approved for o in unpaid):
-        return JsonResponse(
-            {"error": "Waiting for the manager to review and open your bill before payment."},
-            status=403,
-        )
-
     with transaction.atomic():
+        table = get_object_or_404(DiningTable.objects.select_for_update(), restaurant=restaurant, slug=table_slug)
+        unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
+        if not unpaid:
+            return JsonResponse({"error": "No unpaid orders to settle."}, status=400)
+
+        if any(o.status in ("PENDING", "PREPARING") for o in unpaid):
+            return JsonResponse(
+                {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
+                status=400,
+            )
+        if any(not o.bill_approved for o in unpaid):
+            return JsonResponse(
+                {"error": "Waiting for the manager to review and open your bill before payment."},
+                status=403,
+            )
+
         for idx, order in enumerate(unpaid):
             order.status = "PAYMENT_PENDING"
             order.payment_method = method
@@ -1080,7 +1128,9 @@ def api_razorpay_create_order(request, restro_slug, table_slug):
         return JsonResponse({"error": "Payment gateway connection timed out. Please try again."}, status=502)
 
     with transaction.atomic():
-        for idx, order in enumerate(unpaid):
+        locked_table = get_object_or_404(DiningTable.objects.select_for_update(), id=table.id, restaurant=restaurant)
+        locked_unpaid = list(locked_table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
+        for idx, order in enumerate(locked_unpaid):
             order.split_count = split_count
             order.tip_amount = tip if idx == 0 else Decimal("0.00")
             order.save(update_fields=["split_count", "tip_amount"])
@@ -1103,7 +1153,6 @@ def api_razorpay_verify(request, restro_slug, table_slug):
     if not key_secret:
         return JsonResponse({"error": "Razorpay is not configured on the server."}, status=503)
 
-    table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
     data = parse_json_body(request)
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
@@ -1122,28 +1171,37 @@ def api_razorpay_verify(request, restro_slug, table_slug):
     ).hexdigest()
 
     if not hmac.compare_digest(expected_sig, rzp_signature):
-        logger.warning("Invalid Razorpay signature for %s table %s", restaurant.slug, table.number)
+        logger.warning("Invalid Razorpay signature for %s table %s", restaurant.slug, table_slug)
         return JsonResponse({"error": "Payment signature verification failed."}, status=400)
 
-    unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").order_by("created_at"))
-    if unpaid:
-        with transaction.atomic():
+    settled_now = False
+    table_number = None
+    suggested_guest = None
+
+    with transaction.atomic():
+        table = get_object_or_404(DiningTable.objects.select_for_update(), restaurant=restaurant, slug=table_slug)
+        table_number = table.number
+        unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
+        if unpaid:
             for order in unpaid:
                 order.status = "PAID"
                 order.payment_method = "RAZORPAY"
-                order.save()
+                order.save(update_fields=["status", "payment_method"])
 
             table.status = "AVAILABLE"
             table.save(update_fields=["status"])
+            settled_now = True
+            next_family = get_best_waitlist_match(restaurant, table)
+            suggested_guest = f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None
 
-        bump_table_session_epoch(restaurant.slug, table.slug)
-        next_family = get_best_waitlist_match(restaurant, table)
-        broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
+    if settled_now:
+        bump_table_session_epoch(restaurant.slug, table_slug)
+        broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table_number})
         broadcast_live(restaurant.slug, {
             "event": "TABLE_UPDATE",
-            "table": table.number,
+            "table": table_number,
             "status": "AVAILABLE",
-            "suggested_guest": f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None,
+            "suggested_guest": suggested_guest,
         })
 
     return JsonResponse({"ok": True, "paid": True, "payment_id": rzp_payment_id})
@@ -1283,17 +1341,20 @@ def manager_dashboard(request, restro_slug):
             message = f"'{item.name}' marked {status_label}!"
 
         elif action == "update_extra_charge":
-            order_item = get_object_or_404(
-                OrderItem, id=request.POST.get("order_item_id"), order__restaurant=restaurant
-            )
-            charge = safe_decimal(request.POST.get("extra_charge", 0), default=Decimal("0.00"), min_val=Decimal("0.00"))
-            order_item.extra_charge = charge
-            order_item.save(update_fields=["extra_charge"])
+            with transaction.atomic():
+                order_item = get_object_or_404(
+                    OrderItem.objects.select_related("order__table").select_for_update(),
+                    id=request.POST.get("order_item_id"),
+                    order__restaurant=restaurant,
+                )
+                charge = safe_decimal(request.POST.get("extra_charge", 0), default=Decimal("0.00"), min_val=Decimal("0.00"))
+                order_item.extra_charge = charge
+                order_item.save(update_fields=["extra_charge"])
 
-            order = order_item.order
-            new_total = sum((it.subtotal() for it in order.items.select_related("menu_item").all()), Decimal("0.00"))
-            order.total_amount = new_total
-            order.save(update_fields=["total_amount"])
+                order = Order.objects.select_for_update().get(id=order_item.order.id)
+                new_total = sum((it.subtotal() for it in order.items.select_related("menu_item").all()), Decimal("0.00"))
+                order.total_amount = new_total
+                order.save(update_fields=["total_amount"])
 
             broadcast_live(restaurant.slug, {
                 "event": "BILL_UPDATED",
@@ -1304,20 +1365,21 @@ def manager_dashboard(request, restro_slug):
             message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.token_number})!"
 
         elif action == "manual_bill_override":
-            table = get_object_or_404(DiningTable, id=request.POST.get("table_id"), restaurant=restaurant)
-            unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").order_by("created_at"))
-            if unpaid_orders:
-                target_subtotal = safe_decimal(
-                    request.POST.get("custom_subtotal"),
-                    default=Decimal("0.00"),
-                    min_val=Decimal("0.00"),
-                    max_val=Decimal("500000.00"),
-                )
-                with transaction.atomic():
+            with transaction.atomic():
+                table = get_object_or_404(DiningTable.objects.select_for_update(), id=request.POST.get("table_id"), restaurant=restaurant)
+                unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
+                if unpaid_orders:
+                    target_subtotal = safe_decimal(
+                        request.POST.get("custom_subtotal"),
+                        default=Decimal("0.00"),
+                        min_val=Decimal("0.00"),
+                        max_val=Decimal("500000.00"),
+                    )
                     for idx, order in enumerate(unpaid_orders):
                         order.total_amount = target_subtotal if idx == 0 else Decimal("0.00")
                         order.save(update_fields=["total_amount"])
 
+            if unpaid_orders:
                 broadcast_live(restaurant.slug, {
                     "event": "BILL_UPDATED",
                     "table": table.number,
@@ -1325,10 +1387,10 @@ def manager_dashboard(request, restro_slug):
                 message = f"Table {table.number} bill subtotal manually updated to ₹{target_subtotal} (+ {gst_rate}% GST)!"
 
         elif action == "approve_table_bill":
-            table = get_object_or_404(DiningTable, id=request.POST.get("table_id"), restaurant=restaurant)
-            unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").order_by("created_at"))
-            custom_raw = request.POST.get("custom_subtotal", "").strip()
             with transaction.atomic():
+                table = get_object_or_404(DiningTable.objects.select_for_update(), id=request.POST.get("table_id"), restaurant=restaurant)
+                unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
+                custom_raw = request.POST.get("custom_subtotal", "").strip()
                 if custom_raw != "" and unpaid_orders:
                     target_subtotal = safe_decimal(
                         custom_raw,
@@ -1354,27 +1416,32 @@ def manager_dashboard(request, restro_slug):
             message = f"Table {table.number} bill is now OPEN & unlocked for customer payment!"
 
         elif action == "confirm_table_payment":
-            table = get_object_or_404(DiningTable, id=request.POST.get("table_id"), restaurant=restaurant)
-            unpaid_orders = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
-            if unpaid_orders.exists():
-                with transaction.atomic():
+            settled_now = False
+            suggested_guest = None
+            with transaction.atomic():
+                table = get_object_or_404(DiningTable.objects.select_for_update(), id=request.POST.get("table_id"), restaurant=restaurant)
+                unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update())
+                if unpaid_orders:
                     for order in unpaid_orders:
                         order.status = "PAID"
                         if not order.payment_method:
                             order.payment_method = "CASH"
-                        order.save()
+                        order.save(update_fields=["status", "payment_method"])
 
                     table.status = "AVAILABLE"
                     table.save(update_fields=["status"])
+                    settled_now = True
+                    next_family = get_best_waitlist_match(restaurant, table)
+                    suggested_guest = f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None
 
+            if settled_now:
                 bump_table_session_epoch(restaurant.slug, table.slug)
-                next_family = get_best_waitlist_match(restaurant, table)
                 broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
                 broadcast_live(restaurant.slug, {
                     "event": "TABLE_UPDATE",
                     "table": table.number,
                     "status": "AVAILABLE",
-                    "suggested_guest": f"{next_family.guest_name} ({next_family.party_size} pax)" if next_family else None,
+                    "suggested_guest": suggested_guest,
                 })
                 message = f"Payment verified & Table {table.number} is now settled and FREE!"
 
