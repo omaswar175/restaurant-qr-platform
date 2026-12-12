@@ -1,18 +1,68 @@
 const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, qty }
 
-function getRestroPrefix() {
+function getRestroSlug() {
     const shell = document.querySelector(".app-shell");
-    const slug =
+    return (
         shell?.dataset.restroSlug ||
         (typeof RESTRO_SLUG !== "undefined" ? RESTRO_SLUG : "") ||
         window.location.pathname.split("/").filter(Boolean)[0] ||
-        "";
+        ""
+    );
+}
+
+function getRestroPrefix() {
+    const slug = getRestroSlug();
     return slug ? `/${slug}` : "";
+}
+
+function getTableSlugFromPath() {
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    const tIdx = parts.indexOf("t");
+    if (tIdx !== -1 && parts[tIdx + 1]) {
+        return parts[tIdx + 1];
+    }
+    return typeof TABLE_SLUG !== "undefined" ? TABLE_SLUG : "default";
+}
+
+function getCartStorageKey() {
+    return `avega_cart_${getRestroSlug()}_${getTableSlugFromPath()}`;
+}
+
+function saveCartToSession() {
+    try {
+        sessionStorage.setItem(getCartStorageKey(), JSON.stringify(cart));
+    } catch (e) {}
+}
+
+function restoreCartFromSession() {
+    try {
+        const raw = sessionStorage.getItem(getCartStorageKey());
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+        Object.keys(cart).forEach((k) => delete cart[k]);
+        Object.entries(parsed).forEach(([k, val]) => {
+            if (val && typeof val === "object" && Number(val.qty) > 0) {
+                cart[k] = {
+                    id: parseInt(val.id, 10),
+                    name: String(val.name || "Dish"),
+                    basePrice: parseFloat(val.basePrice) || 0,
+                    unitPrice: parseFloat(val.unitPrice) || 0,
+                    spice: String(val.spice || "Medium"),
+                    customizations: Array.isArray(val.customizations) ? val.customizations : [],
+                    notes: String(val.notes || ""),
+                    qty: parseInt(val.qty, 10) || 1,
+                };
+            }
+        });
+    } catch (e) {}
 }
 
 // Inject Swiggy Stepper & Cart Drawer styles
 (function injectSwiggyStyles() {
+    if (document.getElementById("swiggyStepperStyles")) return;
     const style = document.createElement("style");
+    style.id = "swiggyStepperStyles";
     style.textContent = `
         .swiggy-stepper {
             display: inline-flex;
@@ -110,7 +160,8 @@ function escapeHtml(str) {
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 function buildCartKey(id, spice, customizations, notes) {
@@ -141,6 +192,10 @@ document.addEventListener("DOMContentLoaded", () => {
     `;
     document.body.appendChild(backdrop);
     document.body.appendChild(drawer);
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") toggleCartDrawer(false);
+    });
 
     // 2. Attach Swiggy Stepper beside every .btn-add and listen for spice changes
     document.querySelectorAll(".dish-actions").forEach((actions) => {
@@ -190,6 +245,9 @@ document.addEventListener("DOMContentLoaded", () => {
         cartBar.firstElementChild.style.cursor = "pointer";
         cartBar.firstElementChild.addEventListener("click", () => toggleCartDrawer());
     }
+
+    restoreCartFromSession();
+    renderCartUI();
 });
 
 function addToCart(id, name, price, extras = {}) {
@@ -216,6 +274,7 @@ function addToCart(id, name, price, extras = {}) {
         };
     }
     cart[key].qty += 1;
+    saveCartToSession();
     renderCartUI();
 }
 
@@ -225,11 +284,13 @@ function adjustCartKeyQty(key, delta) {
     if (cart[key].qty <= 0) {
         delete cart[key];
     }
+    saveCartToSession();
     renderCartUI();
 }
 
 function clearCart() {
     Object.keys(cart).forEach((k) => delete cart[k]);
+    saveCartToSession();
     toggleCartDrawer(false);
     renderCartUI();
 }
@@ -327,9 +388,11 @@ function renderCartUI() {
     }
 }
 
-function getCookie(name) {
-    const match = document.cookie.split("; ").find((row) => row.startsWith(name + "="));
-    return match ? decodeURIComponent(match.split("=")[1]) : "";
+function getSafeCSRFToken() {
+    const input = document.querySelector("[name=csrfmiddlewaretoken]");
+    if (input && input.value) return input.value;
+    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : "";
 }
 
 let isPlacingOrder = false;
@@ -385,13 +448,15 @@ async function placeOrder(tableSlug) {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                "X-CSRFToken": getCookie("csrftoken"),
+                "X-CSRFToken": getSafeCSRFToken(),
             },
             body: JSON.stringify(payload),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
+            Object.keys(cart).forEach((k) => delete cart[k]);
+            saveCartToSession();
             if (orderBtn) orderBtn.textContent = "✅ Order Sent!";
             window.location.reload();
         } else {
@@ -414,7 +479,7 @@ async function sendAlert(tableSlug, alertType) {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                "X-CSRFToken": getCookie("csrftoken"),
+                "X-CSRFToken": getSafeCSRFToken(),
             },
             body: JSON.stringify({ alert_type: alertType }),
         });

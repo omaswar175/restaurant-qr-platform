@@ -1,70 +1,124 @@
-function getRestroPrefix() {
-    const container = document.querySelector("[data-restro-slug]");
-    const slug =
-        (typeof RESTRO_SLUG !== "undefined" ? RESTRO_SLUG : "") ||
-        container?.dataset.restroSlug ||
-        window.location.pathname.split("/").filter(Boolean)[0] ||
-        "";
-    return slug ? `/${slug}` : "";
+if (typeof window.getRestroPrefix !== "function") {
+    window.getRestroPrefix = function getRestroPrefix() {
+        const container = document.querySelector("[data-restro-slug]");
+        const slug =
+            (typeof RESTRO_SLUG !== "undefined" ? RESTRO_SLUG : "") ||
+            container?.dataset.restroSlug ||
+            window.location.pathname.split("/").filter(Boolean)[0] ||
+            "";
+        return slug ? `/${slug}` : "";
+    };
 }
 
-const protocol = window.location.protocol === "https:" ? "wss://" : "ws://";
-const socket = new WebSocket(`${protocol}${window.location.host}/ws/live${getRestroPrefix()}/`);
-
-function getSafeCSRFToken() {
-    if (typeof getCSRFToken === "function") {
-        return getCSRFToken();
-    }
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : "";
+if (typeof window.getSafeCSRFToken !== "function") {
+    window.getSafeCSRFToken = function getSafeCSRFToken() {
+        if (typeof getCSRFToken === "function") {
+            const customToken = getCSRFToken();
+            if (customToken) return customToken;
+        }
+        const input = document.querySelector("[name=csrfmiddlewaretoken]");
+        if (input && input.value) return input.value;
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : "";
+    };
 }
 
-socket.onmessage = function (e) {
-    let data;
-    try {
-        data = JSON.parse(e.data);
-    } catch (err) {
-        return;
-    }
+(function initRealtimeBridge() {
+    const wsProto = window.location.protocol === "https:" ? "wss://" : "ws://";
+    let rtSocket = null;
+    let reconnectTimer = null;
 
-    if (data.event === "WAITER_ALERT") {
-        const reasonEl = document.getElementById(`table-reason-${data.table}`);
-        if (reasonEl && data.alert_type) {
-            reasonEl.textContent = `🔔 ${data.alert_type}`;
+    function handleRealtimeMessage(e) {
+        let data;
+        try {
+            data = JSON.parse(e.data);
+        } catch (err) {
+            return;
+        }
+
+        const evt = data.event || data.type;
+
+        if (evt === "WAITER_ALERT") {
+            const reasonEl = document.getElementById(`table-reason-${data.table}`);
+            if (reasonEl && data.alert_type) {
+                reasonEl.textContent = `🔔 ${data.alert_type}`;
+            }
+        }
+
+        if (evt === "TABLE_UPDATE") {
+            const reasonEl = document.getElementById(`table-reason-${data.table}`);
+            if (reasonEl && data.status !== "HELP" && data.status !== "BILL") {
+                reasonEl.textContent = "";
+            }
+        }
+
+        // Only force reload on legacy pages without smooth AJAX sync
+        const hasSmoothSync = Boolean(
+            document.getElementById("floorTablesGrid") ||
+            document.getElementById("kdsGrid") ||
+            document.getElementById("liveBillsMonitor")
+        );
+        if (!hasSmoothSync && ["NEW_ORDER", "WAITER_ALERT", "TABLE_UPDATE", "ORDER_STATUS"].includes(evt)) {
+            window.location.reload();
         }
     }
 
-    if (data.event === "TABLE_UPDATE") {
-        const reasonEl = document.getElementById(`table-reason-${data.table}`);
-        if (reasonEl && data.status !== "HELP" && data.status !== "BILL") {
-            reasonEl.textContent = "";
+    function connectRealtime() {
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+        try {
+            rtSocket = new WebSocket(`${wsProto}${window.location.host}/ws/live${window.getRestroPrefix()}/`);
+            rtSocket.onmessage = handleRealtimeMessage;
+            rtSocket.onclose = () => {
+                reconnectTimer = setTimeout(connectRealtime, 2500);
+            };
+            rtSocket.onerror = () => {
+                try {
+                    rtSocket.close();
+                } catch (err) {}
+            };
+        } catch (err) {
+            reconnectTimer = setTimeout(connectRealtime, 3000);
         }
     }
 
-    // Only force reload on legacy pages without smooth AJAX sync
-    const hasSmoothSync = Boolean(document.getElementById("floorTablesGrid") || document.getElementById("kdsGrid"));
-    if (!hasSmoothSync && ["NEW_ORDER", "WAITER_ALERT", "TABLE_UPDATE", "ORDER_STATUS"].includes(data.event)) {
-        window.location.reload();
-    }
-};
+    connectRealtime();
+    window.socket = rtSocket;
+})();
 
 async function markOrderReady(orderId) {
-    await fetch(`${getRestroPrefix()}/api/order/${orderId}/status/`, {
+    const res = await fetch(`${window.getRestroPrefix()}/api/order/${orderId}/status/`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() },
-        body: JSON.stringify({ status: "READY" })
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": window.getSafeCSRFToken(),
+        },
+        body: JSON.stringify({ status: "READY" }),
     });
-    window.location.reload();
+    if (res.ok) {
+        window.location.reload();
+    }
 }
 
 async function resolveAlert(alertId) {
-    await fetch(`${getRestroPrefix()}/api/alert/${alertId}/resolve/`, {
+    const res = await fetch(`${window.getRestroPrefix()}/api/alert/${alertId}/resolve/`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() }
+        headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": window.getSafeCSRFToken(),
+        },
     });
+    if (!res.ok) return;
+
     const alertEl = document.getElementById(`alert-${alertId}`);
     if (alertEl) {
         alertEl.remove();
+        const feed = document.getElementById("alertsFeed");
+        if (feed && feed.querySelectorAll(".alert-item").length === 0 && !document.getElementById("noAlertsMsg")) {
+            feed.innerHTML = `<p id="noAlertsMsg">All tables served — no pending alerts.</p>`;
+        }
     } else {
         window.location.reload();
     }

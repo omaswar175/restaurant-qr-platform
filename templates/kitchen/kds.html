@@ -87,7 +87,7 @@
         transition: background 0.2s ease;
     }
     .btn-audio.enabled { background: #16a34a; }
-    .btn-test-sound, .btn-fullscreen {
+    .btn-test-sound, .btn-fullscreen, .btn-nav-link {
         background: #1e293b;
         color: #f8fafc;
         border: 1px solid #475569;
@@ -96,8 +96,12 @@
         font-weight: 700;
         cursor: pointer;
         font-size: clamp(0.85rem, 1vw, 1rem);
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
     }
-    .btn-fullscreen:hover, .btn-test-sound:hover {
+    .btn-fullscreen:hover, .btn-test-sound:hover, .btn-nav-link:hover {
         background: #334155;
     }
 
@@ -319,6 +323,8 @@
             <span class="kds-clock" id="kdsLiveClock">--:--:--</span>
         </div>
         <div class="audio-controls">
+            <a href="{% url 'manager_dashboard' restro_slug %}" class="btn-nav-link">← Manager Dashboard</a>
+            <a href="{% url 'staff_floor_map' restro_slug %}" class="btn-nav-link">🗺️ Floor Map</a>
             <button type="button" id="audioToggleBtn" class="btn-audio" onclick="toggleKitchenAudio()">
                 🔇 Voice Alerts OFF (Tap to Turn ON)
             </button>
@@ -411,7 +417,14 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const KDS_AUDIO_KEY = `kds_audio_enabled_${RESTRO_SLUG}`;
 const selectedEtas = {};
 let audioCtx = null;
-let isMutating = false;
+
+// Per-order and per-item concurrency locks so multiple orders can be updated simultaneously
+const mutatingOrders = new Set();
+const mutatingItems = new Set();
+
+function isAnyMutationActive() {
+    return mutatingOrders.size > 0 || mutatingItems.size > 0;
+}
 
 function getSafeCSRFToken() {
     if (typeof getCSRFToken === "function") {
@@ -422,6 +435,24 @@ function getSafeCSRFToken() {
     if (input && input.value) return input.value;
     const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : "";
+}
+
+async function postJsonWithTimeout(url, payload, timeoutMs = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getSafeCSRFToken(),
+            },
+            body: JSON.stringify(payload || {})
+        });
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 function updateKDSClock() {
@@ -614,25 +645,19 @@ function renderPreparingTicketUI(orderId, mins, startIso) {
 }
 
 async function startCooking(orderId, btnEl) {
-    if (isMutating) return;
-    isMutating = true;
-    const btn = btnEl || document.querySelector(`#ticket-${orderId} .btn-start`);
+    if (mutatingOrders.has(orderId)) return;
+    mutatingOrders.add(orderId);
+
     const mins = selectedEtas[orderId] || 15;
-    if (btn) {
-        btn.disabled = true;
-        btn.style.opacity = "0.75";
-        btn.textContent = "⏳ Starting...";
-    }
+    const optimisticIso = new Date().toISOString();
+    renderPreparingTicketUI(orderId, mins, optimisticIso);
 
     try {
-        const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": getSafeCSRFToken(),
-            },
-            body: JSON.stringify({ status: "PREPARING", estimated_mins: mins })
-        });
+        const res = await postJsonWithTimeout(
+            `/${RESTRO_SLUG}/api/order/${orderId}/status/`,
+            { status: "PREPARING", estimated_mins: mins },
+            10000
+        );
         if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
         }
@@ -640,61 +665,73 @@ async function startCooking(orderId, btnEl) {
         renderPreparingTicketUI(
             orderId,
             data.estimated_mins || mins,
-            data.prep_started_at || new Date().toISOString()
+            data.prep_started_at || optimisticIso
         );
     } catch (err) {
-        alert("Could not start cooking timer. Please check your connection and try again.");
-        if (btn) {
-            btn.disabled = false;
-            btn.style.opacity = "";
-            btn.textContent = "👨‍🍳 Start Cooking";
-        }
-    } finally {
-        isMutating = false;
+        alert("Network delay starting timer for Order #" + orderId + ". Refreshing ticket state...");
+        mutatingOrders.delete(orderId);
+        syncKdsTickets(false);
+        return;
+    }
+
+    mutatingOrders.delete(orderId);
+    if (!isAnyMutationActive()) {
         syncKdsTickets(false);
     }
 }
 
 async function markReady(orderId, btnEl) {
-    if (isMutating) return;
-    isMutating = true;
+    if (mutatingOrders.has(orderId)) return;
+    mutatingOrders.add(orderId);
+
     const ticketEl = document.getElementById(`ticket-${orderId}`);
     if (btnEl) {
         btnEl.disabled = true;
         btnEl.style.opacity = "0.75";
-        btnEl.textContent = "⏳ Marking Ready...";
+        btnEl.textContent = "⏳ Serving...";
     }
     if (ticketEl) {
         ticketEl.style.opacity = "0.4";
     }
 
     try {
-        const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/status/`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": getSafeCSRFToken(),
-            },
-            body: JSON.stringify({ status: "READY" })
-        });
+        const res = await postJsonWithTimeout(
+            `/${RESTRO_SLUG}/api/order/${orderId}/status/`,
+            { status: "READY" },
+            10000
+        );
         if (res.ok) {
             ticketEl?.remove();
             lastKnownOrderIds.delete(String(orderId));
             updateTicketCountPill();
-        } else if (ticketEl) {
-            ticketEl.style.opacity = "1";
+        } else {
+            if (ticketEl) ticketEl.style.opacity = "1";
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.style.opacity = "";
+                btnEl.textContent = "✓ Mark Ready to Serve";
+            }
+        }
+    } catch (err) {
+        if (ticketEl) ticketEl.style.opacity = "1";
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.style.opacity = "";
+            btnEl.textContent = "✓ Mark Ready to Serve";
         }
     } finally {
-        isMutating = false;
-        syncKdsTickets(false);
+        mutatingOrders.delete(orderId);
+        if (!isAnyMutationActive()) {
+            syncKdsTickets(false);
+        }
     }
 }
 
 async function deleteKdsOrderItem(orderId, itemId, itemName, btnEl) {
-    if (isMutating) return;
+    if (mutatingItems.has(itemId) || mutatingOrders.has(orderId)) return;
     if (!confirm(`Remove "${itemName}" from this order?`)) return;
 
-    isMutating = true;
+    mutatingItems.add(itemId);
     const itemRow = document.getElementById(`kds-item-${itemId}`);
     if (btnEl) {
         btnEl.disabled = true;
@@ -705,14 +742,11 @@ async function deleteKdsOrderItem(orderId, itemId, itemName, btnEl) {
     }
 
     try {
-        const res = await fetch(`/${RESTRO_SLUG}/api/order-item/${itemId}/delete/`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": getSafeCSRFToken(),
-            },
-            body: JSON.stringify({})
-        });
+        const res = await postJsonWithTimeout(
+            `/${RESTRO_SLUG}/api/order-item/${itemId}/delete/`,
+            {},
+            10000
+        );
         if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
         }
@@ -732,16 +766,18 @@ async function deleteKdsOrderItem(orderId, itemId, itemName, btnEl) {
             btnEl.textContent = "✕";
         }
     } finally {
-        isMutating = false;
-        syncKdsTickets(false);
+        mutatingItems.delete(itemId);
+        if (!isAnyMutationActive()) {
+            syncKdsTickets(false);
+        }
     }
 }
 
 async function deleteKdsOrder(orderId, tableNum, tokenNum, btnEl) {
-    if (isMutating) return;
+    if (mutatingOrders.has(orderId)) return;
     if (!confirm(`Cancel and permanently delete Order #${tokenNum} for Table ${tableNum}?`)) return;
 
-    isMutating = true;
+    mutatingOrders.add(orderId);
     const ticketEl = document.getElementById(`ticket-${orderId}`);
     if (btnEl) {
         btnEl.disabled = true;
@@ -752,14 +788,11 @@ async function deleteKdsOrder(orderId, tableNum, tokenNum, btnEl) {
     }
 
     try {
-        const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/delete/`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": getSafeCSRFToken(),
-            },
-            body: JSON.stringify({})
-        });
+        const res = await postJsonWithTimeout(
+            `/${RESTRO_SLUG}/api/order/${orderId}/delete/`,
+            {},
+            10000
+        );
         if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
         }
@@ -774,8 +807,10 @@ async function deleteKdsOrder(orderId, tableNum, tokenNum, btnEl) {
             btnEl.textContent = "🗑️ Cancel / Delete Order";
         }
     } finally {
-        isMutating = false;
-        syncKdsTickets(false);
+        mutatingOrders.delete(orderId);
+        if (!isAnyMutationActive()) {
+            syncKdsTickets(false);
+        }
     }
 }
 
@@ -788,13 +823,13 @@ let lastKnownOrderIds = new Set(
 let isSyncing = false;
 
 async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
-    if (isSyncing || isMutating) return;
+    if (isSyncing || isAnyMutationActive()) return;
     isSyncing = true;
     try {
         const res = await fetch(window.location.href, { cache: "no-store" });
-        if (!res.ok || isMutating) return;
+        if (!res.ok || isAnyMutationActive()) return;
         const html = await res.text();
-        if (isMutating) return;
+        if (isAnyMutationActive()) return;
 
         const doc = new DOMParser().parseFromString(html, "text/html");
         const freshGrid = doc.getElementById("kdsGrid");
@@ -845,7 +880,7 @@ function connectKdsWebSocket() {
                     table: data.table || data.table_number || ""
                 });
             } else if (evt === "ORDER_STATUS") {
-                if (data.status === "PREPARING" && data.order_id) {
+                if (data.status === "PREPARING" && data.order_id && !mutatingOrders.has(data.order_id)) {
                     renderPreparingTicketUI(
                         data.order_id,
                         data.estimated_mins || 15,

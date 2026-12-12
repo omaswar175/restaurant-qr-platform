@@ -104,7 +104,7 @@ def parse_json_body(request):
         return None
 
 
-def safe_int(val, default=1, min_val=1, max_val=100):
+def safe_int(val, default=1, min_val=1, max_val=500):
     try:
         parsed = int(val)
         return max(min_val, min(max_val, parsed))
@@ -228,6 +228,23 @@ def sync_table_status_from_orders(restaurant, table):
     return target
 
 
+def get_table_session_epoch(restaurant_slug, table_slug):
+    key = f"table_epoch:{restaurant_slug}:{table_slug}"
+    epoch = cache.get(key)
+    if epoch is None:
+        epoch = 1
+        cache.set(key, epoch, timeout=None)
+    return int(epoch)
+
+
+def bump_table_session_epoch(restaurant_slug, table_slug):
+    key = f"table_epoch:{restaurant_slug}:{table_slug}"
+    current = get_table_session_epoch(restaurant_slug, table_slug)
+    new_epoch = current + 1
+    cache.set(key, new_epoch, timeout=None)
+    return new_epoch
+
+
 def base_context(restaurant):
     rzp_key_id, _ = get_razorpay_credentials()
     return {
@@ -244,7 +261,6 @@ def base_context(restaurant):
 
 
 def platform_home(request):
-    """Landing directory showing active restaurants (or redirecting if only 1 exists)."""
     brand = getattr(settings, "BRAND_NAME", "AVEGA")
     restaurants = Restaurant.objects.filter(is_active=True)
     if restaurants.count() == 1:
@@ -361,6 +377,19 @@ def customer_waitlist(request, restro_slug):
 def customer_menu(request, restro_slug, table_slug):
     restaurant = get_restaurant_or_404(restro_slug)
     table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
+
+    current_epoch = get_table_session_epoch(restaurant.slug, table.slug)
+    sess_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
+    user_epoch = request.session.get(sess_key)
+
+    if request.GET.get("ended") == "1" or (user_epoch is not None and int(user_epoch) < current_epoch):
+        return render(request, "customer/session_ended.html", {
+            **base_context(restaurant),
+            "table": table,
+        })
+
+    request.session[sess_key] = current_epoch
+
     menu_items = MenuItem.objects.filter(restaurant=restaurant, is_available=True)
     featured_items = menu_items.filter(is_featured=True)[:6]
     if not featured_items.exists():
@@ -373,6 +402,7 @@ def customer_menu(request, restro_slug, table_slug):
         "menu_items": menu_items,
         "featured_items": featured_items,
         "active_orders": active_orders,
+        "session_epoch": current_epoch,
     })
     return render(request, "customer/menu.html", ctx)
 
@@ -385,6 +415,40 @@ def customer_checkout(request, restro_slug, table_slug):
         .exclude(status="PAID")
         .prefetch_related("items__menu_item")
     )
+
+    settled_orders = []
+    settled_subtotal = Decimal("0.00")
+    settled_gst = Decimal("0.00")
+    settled_tip = Decimal("0.00")
+    settled_grand = Decimal("0.00")
+    settled_method = "UPI"
+    settled_at = None
+
+    if not unpaid_orders.exists():
+        latest_paid = (
+            table.orders.filter(restaurant=restaurant, status="PAID")
+            .prefetch_related("items__menu_item")
+            .order_by("-created_at")
+            .first()
+        )
+        if latest_paid:
+            cutoff = latest_paid.created_at - timezone.timedelta(hours=3)
+            settled_orders = list(
+                table.orders.filter(
+                    restaurant=restaurant,
+                    status="PAID",
+                    created_at__gte=cutoff,
+                )
+                .prefetch_related("items__menu_item")
+                .order_by("created_at")
+            )
+            settled_subtotal = sum((o.total_amount for o in settled_orders), Decimal("0.00"))
+            settled_gst = compute_gst_amount(settled_subtotal, restaurant)
+            settled_tip = sum((o.tip_amount for o in settled_orders), Decimal("0.00"))
+            settled_grand = settled_subtotal + settled_gst + settled_tip
+            settled_method = latest_paid.payment_method or "UPI"
+            settled_at = latest_paid.created_at
+
     subtotal = sum((o.total_amount for o in unpaid_orders), Decimal("0.00"))
     gst_amount = compute_gst_amount(subtotal, restaurant)
     bill_with_gst = subtotal + gst_amount
@@ -413,6 +477,13 @@ def customer_checkout(request, restro_slug, table_slug):
         "is_bill_approved": is_bill_approved,
         "is_payment_pending": is_payment_pending,
         "pending_method": pending_method,
+        "settled_orders": settled_orders,
+        "settled_subtotal": settled_subtotal,
+        "settled_gst": settled_gst,
+        "settled_tip": settled_tip,
+        "settled_grand": settled_grand,
+        "settled_method": settled_method,
+        "settled_at": settled_at,
     })
     return render(request, "customer/checkout.html", ctx)
 
@@ -546,6 +617,18 @@ def api_place_order(request, restro_slug, table_slug):
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
+    current_epoch = get_table_session_epoch(restaurant.slug, table.slug)
+    sess_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
+    user_epoch = request.session.get(sess_key)
+    client_epoch = data.get("session_epoch")
+    if (user_epoch is not None and int(user_epoch) < current_epoch) or (
+        client_epoch is not None and int(client_epoch) < current_epoch
+    ):
+        return JsonResponse(
+            {"error": "Your dining session has ended. Please scan the table QR code again to start a new order.", "session_ended": True},
+            status=403,
+        )
+
     if restaurant.enforce_geofence and restaurant.latitude is not None and restaurant.longitude is not None:
         user_lat = data.get("lat")
         user_lon = data.get("lon")
@@ -567,7 +650,7 @@ def api_place_order(request, restro_slug, table_slug):
             )
 
     items_data = data.get("items", [])
-    if not isinstance(items_data, list) or not items_data or len(items_data) > 50:
+    if not isinstance(items_data, list) or not items_data or len(items_data) > 100:
         return JsonResponse({"error": "Cart is empty or invalid."}, status=400)
 
     allowed_spices = {"Mild", "Medium", "Spicy"}
@@ -587,7 +670,7 @@ def api_place_order(request, restro_slug, table_slug):
             if not menu_item:
                 continue
 
-            qty = safe_int(entry.get("qty", 1), default=1, min_val=1, max_val=30)
+            qty = safe_int(entry.get("qty", 1), default=1, min_val=1, max_val=500)
             spice = str(entry.get("spice", "Medium"))
             if spice not in allowed_spices:
                 spice = "Medium"
@@ -746,7 +829,6 @@ def api_update_order_status(request, restro_slug, order_id):
 @require_POST
 @restaurant_staff_required(require_manager=False, json_response=True)
 def api_delete_order(request, restro_slug, order_id):
-    """Chef cancels/deletes an entire mistakenly placed order from KDS."""
     restaurant = request.restaurant
     order = get_object_or_404(Order, id=order_id, restaurant=restaurant)
     if order.status == "PAID":
@@ -781,7 +863,6 @@ def api_delete_order(request, restro_slug, order_id):
 @require_POST
 @restaurant_staff_required(require_manager=False, json_response=True)
 def api_delete_order_item(request, restro_slug, item_id):
-    """Chef removes a single unwanted dish from an order ticket on KDS."""
     restaurant = request.restaurant
     order_item = get_object_or_404(OrderItem, id=item_id, order__restaurant=restaurant)
     order = order_item.order
@@ -1055,6 +1136,7 @@ def api_razorpay_verify(request, restro_slug, table_slug):
             table.status = "AVAILABLE"
             table.save(update_fields=["status"])
 
+        bump_table_session_epoch(restaurant.slug, table.slug)
         next_family = get_best_waitlist_match(restaurant, table)
         broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
         broadcast_live(restaurant.slug, {
@@ -1285,6 +1367,7 @@ def manager_dashboard(request, restro_slug):
                     table.status = "AVAILABLE"
                     table.save(update_fields=["status"])
 
+                bump_table_session_epoch(restaurant.slug, table.slug)
                 next_family = get_best_waitlist_match(restaurant, table)
                 broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
                 broadcast_live(restaurant.slug, {
@@ -1391,7 +1474,21 @@ def manager_dashboard(request, restro_slug):
         Decimal("0.00"),
     )
 
-    paid_orders = Order.objects.filter(restaurant=restaurant, status="PAID")
+    paid_orders = (
+        Order.objects.filter(restaurant=restaurant, status="PAID")
+        .select_related("table")
+        .prefetch_related("items__menu_item")
+        .order_by("-created_at")
+    )
+    paid_bills_history = []
+    for o in paid_orders[:150]:
+        gst_val = compute_gst_amount(o.total_amount, restaurant)
+        paid_bills_history.append({
+            "order": o,
+            "gst_amount": gst_val,
+            "grand_total": o.total_amount + gst_val + (o.tip_amount or Decimal("0.00")),
+        })
+
     total_revenue = sum(
         (o.total_amount + compute_gst_amount(o.total_amount, restaurant) + o.tip_amount for o in paid_orders),
         Decimal("0.00"),
@@ -1404,6 +1501,7 @@ def manager_dashboard(request, restro_slug):
         "menu_items": menu_items,
         "active_orders": active_orders,
         "table_bills": table_bills,
+        "paid_bills_history": paid_bills_history,
         "alerts": alerts,
         "today_orders_count": today_orders_qs.count(),
         "today_revenue": today_revenue,

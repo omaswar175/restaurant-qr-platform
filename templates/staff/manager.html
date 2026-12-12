@@ -4,6 +4,9 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
+    body, .dashboard-shell, .container, .container-fluid {
+        max-width: 100% !important;
+    }
     .dashboard-shell {
         width: 100% !important;
         max-width: 100% !important;
@@ -42,9 +45,14 @@
         font-weight: 800;
         font-size: 0.9rem;
         text-decoration: none;
-        border: none;
+        border: 1px solid #475569;
+        background: #1e293b;
+        color: #f8fafc;
         cursor: pointer;
         white-space: nowrap;
+    }
+    .nav-pill-btn:hover {
+        background: #334155;
     }
 
     .kpi-grid {
@@ -256,7 +264,9 @@
             <p class="sub">Full Operations Monitor • Live Bills, Manual Adjustments & GST ({{ gst_percent }}%) • Tables & Auto-QRs</p>
         </div>
         <div class="header-nav-btns">
-            <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16;">🖨️ Print All QRs</a>
+            <a href="{% url 'kitchen_kds' restro_slug %}" class="nav-pill-btn">🔥 Live KDS</a>
+            <a href="{% url 'staff_floor_map' restro_slug %}" class="nav-pill-btn">🗺️ Floor Map</a>
+            <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16; border-color:#10b981;">🖨️ Print All QRs</a>
         </div>
     </header>
 
@@ -505,7 +515,7 @@
                     <strong style="font-size:0.85rem; color:#fca5a5;">🔔 Pending Service Alerts:</strong>
                     {% for a in alerts %}
                     <div style="font-size:0.85rem; color:#fecaca; margin-top:4px;">
-- Table {{ a.table.number }} — {{ a.get_alert_type_display }}
+                        • Table {{ a.table.number }} — {{ a.get_alert_type_display }}
                     </div>
                     {% endfor %}
                 </div>
@@ -674,7 +684,7 @@
                                         {% if dish.is_available %}✅ In Stock{% else %}🚫 Sold Out{% endif %}
                                     </button>
                                 </form>
-                                <form method="POST" style="margin:0;">
+                                <form method="POST" class="js-ajax-form" style="margin:0;">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="toggle_featured">
                                     <input type="hidden" name="item_id" value="{{ dish.id }}">
@@ -710,19 +720,30 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     let isFormSubmitting = false;
     let isPointerInBills = false;
 
-    const billsEl = document.getElementById("liveBillsMonitor");
-    if (billsEl) {
+    window.addEventListener("pageshow", () => {
+        isFormSubmitting = false;
+        isSyncing = false;
+        isPointerInBills = false;
+    });
+
+    function bindBillsFocusHandlers() {
+        const billsEl = document.getElementById("liveBillsMonitor");
+        if (!billsEl || billsEl.dataset.boundFocus === "1") return;
+        billsEl.dataset.boundFocus = "1";
+
         billsEl.addEventListener("pointerenter", () => { isPointerInBills = true; });
         billsEl.addEventListener("pointerleave", () => { isPointerInBills = false; });
         billsEl.addEventListener("focusin", () => { isPointerInBills = true; });
         billsEl.addEventListener("focusout", () => {
             setTimeout(() => {
-                if (!billsEl.contains(document.activeElement)) {
+                const currentBills = document.getElementById("liveBillsMonitor");
+                if (!currentBills || !currentBills.contains(document.activeElement)) {
                     isPointerInBills = false;
                 }
             }, 300);
         });
     }
+    bindBillsFocusHandlers();
 
     function applyFreshDocument(html) {
         const doc = new DOMParser().parseFromString(html, "text/html");
@@ -743,6 +764,8 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         const currentBills = document.getElementById("liveBillsMonitor");
         if (freshBills && currentBills && freshBills.innerHTML !== currentBills.innerHTML) {
             currentBills.innerHTML = freshBills.innerHTML;
+            isPointerInBills = false;
+            bindBillsFocusHandlers();
         }
 
         const freshMenu = doc.getElementById("liveMenuTable");
@@ -783,9 +806,10 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                 if (res.ok) {
                     const html = await res.text();
                     applyFreshDocument(html);
-                    isPointerInBills = false;
                 } else {
+                    isFormSubmitting = false;
                     form.submit();
+                    return;
                 }
             } catch (err) {
                 if (submitBtn) {
@@ -807,6 +831,9 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                 submitBtn.textContent = "⏳ Saving...";
             }
         }
+        setTimeout(() => {
+            isFormSubmitting = false;
+        }, 15000);
     });
 
     async function refreshLiveOpsPanel() {
@@ -834,6 +861,8 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                 const currentBills = document.getElementById("liveBillsMonitor");
                 if (freshBills && currentBills && freshBills.innerHTML !== currentBills.innerHTML) {
                     currentBills.innerHTML = freshBills.innerHTML;
+                    isPointerInBills = false;
+                    bindBillsFocusHandlers();
                 }
             }
         } catch (err) {
