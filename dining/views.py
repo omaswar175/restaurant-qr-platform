@@ -207,10 +207,31 @@ def estimate_wait_minutes(tables):
     return 25 if tables.exists() else 0
 
 
+def sync_table_status_from_orders(restaurant, table):
+    active_orders = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
+    if ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).exists():
+        target = "HELP"
+    elif active_orders.filter(status="PAYMENT_PENDING").exists():
+        target = "BILL"
+    elif active_orders.filter(status__in=["READY", "SERVED"]).exists():
+        target = "EATING"
+    elif active_orders.filter(status="PREPARING").exists():
+        target = "PREPARING"
+    elif active_orders.exists():
+        target = "ORDERING"
+    else:
+        target = "AVAILABLE"
+
+    if table.status != target:
+        table.status = target
+        table.save(update_fields=["status"])
+    return target
+
+
 def base_context(restaurant):
     rzp_key_id, _ = get_razorpay_credentials()
     return {
-        "brand_name": getattr(settings, "BRAND_NAME", "TableFlow"),
+        "brand_name": getattr(settings, "BRAND_NAME", "AVEGA"),
         "restaurant": restaurant,
         "restro_slug": restaurant.slug,
         "restaurant_name": restaurant.name,
@@ -224,6 +245,7 @@ def base_context(restaurant):
 
 def platform_home(request):
     """Landing directory showing active restaurants (or redirecting if only 1 exists)."""
+    brand = getattr(settings, "BRAND_NAME", "AVEGA")
     restaurants = Restaurant.objects.filter(is_active=True)
     if restaurants.count() == 1:
         first = restaurants.first()
@@ -232,7 +254,7 @@ def platform_home(request):
             return redirect("customer_menu", restro_slug=first.slug, table_slug=first_table.slug)
         return redirect("customer_waitlist", restro_slug=first.slug)
     return HttpResponse(
-        "<h2>TableFlow Multi-Restaurant Platform</h2><ul>"
+        f"<h2>{brand} Multi-Restaurant Platform</h2><ul>"
         + "".join(
             f'<li><strong>{r.name}</strong> — <a href="/{r.slug}/waitlist/">Waitlist</a> | '
             f'<a href="/{r.slug}/staff/manager/">Manager</a> | <a href="/{r.slug}/kds/">KDS</a></li>'
@@ -718,6 +740,96 @@ def api_update_order_status(request, restro_slug, order_id):
         "status": order.status,
         "estimated_mins": order.estimated_mins,
         "prep_started_at": order.prep_started_at.isoformat() if order.prep_started_at else None,
+    })
+
+
+@require_POST
+@restaurant_staff_required(require_manager=False, json_response=True)
+def api_delete_order(request, restro_slug, order_id):
+    """Chef cancels/deletes an entire mistakenly placed order from KDS."""
+    restaurant = request.restaurant
+    order = get_object_or_404(Order, id=order_id, restaurant=restaurant)
+    if order.status == "PAID":
+        return JsonResponse({"error": "Cannot delete an already paid order."}, status=400)
+
+    table = order.table
+    deleted_order_id = order.id
+    deleted_token = order.token_number
+
+    with transaction.atomic():
+        order.delete()
+        new_table_status = sync_table_status_from_orders(restaurant, table)
+
+    broadcast_live(restaurant.slug, {
+        "event": "ORDER_DELETED",
+        "order_id": deleted_order_id,
+        "token_number": deleted_token,
+        "table": table.number,
+    })
+    broadcast_live(restaurant.slug, {
+        "event": "BILL_UPDATED",
+        "table": table.number,
+    })
+    broadcast_live(restaurant.slug, {
+        "event": "TABLE_UPDATE",
+        "table": table.number,
+        "status": new_table_status,
+    })
+    return JsonResponse({"ok": True, "order_deleted": True})
+
+
+@require_POST
+@restaurant_staff_required(require_manager=False, json_response=True)
+def api_delete_order_item(request, restro_slug, item_id):
+    """Chef removes a single unwanted dish from an order ticket on KDS."""
+    restaurant = request.restaurant
+    order_item = get_object_or_404(OrderItem, id=item_id, order__restaurant=restaurant)
+    order = order_item.order
+    if order.status == "PAID":
+        return JsonResponse({"error": "Cannot modify an already paid order."}, status=400)
+
+    table = order.table
+    order_id = order.id
+    token_number = order.token_number
+
+    with transaction.atomic():
+        order_item.delete()
+        remaining_items = list(order.items.select_related("menu_item").all())
+        if not remaining_items:
+            order.delete()
+            order_deleted = True
+            new_total = Decimal("0.00")
+        else:
+            order_deleted = False
+            new_total = sum((it.subtotal() for it in remaining_items), Decimal("0.00"))
+            order.total_amount = new_total
+            order.save(update_fields=["total_amount"])
+
+        new_table_status = sync_table_status_from_orders(restaurant, table)
+
+    if order_deleted:
+        broadcast_live(restaurant.slug, {
+            "event": "ORDER_DELETED",
+            "order_id": order_id,
+            "token_number": token_number,
+            "table": table.number,
+        })
+    broadcast_live(restaurant.slug, {
+        "event": "BILL_UPDATED",
+        "table": table.number,
+        "order_id": order_id,
+        "token_number": token_number,
+    })
+    broadcast_live(restaurant.slug, {
+        "event": "TABLE_UPDATE",
+        "table": table.number,
+        "status": new_table_status,
+    })
+    return JsonResponse({
+        "ok": True,
+        "order_deleted": order_deleted,
+        "order_id": order_id,
+        "new_total": f"{new_total:.2f}",
     })
 
 

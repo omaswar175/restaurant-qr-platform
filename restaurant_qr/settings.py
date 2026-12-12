@@ -166,7 +166,7 @@ if not DEBUG:
     SECURE_HSTS_PRELOAD = True
 
 # --- BRAND & RESTAURANT CONFIG ---
-BRAND_NAME = os.environ.get("BRAND_NAME", "TableFlow")
+BRAND_NAME = os.environ.get("BRAND_NAME", "AVEGA")
 RESTAURANT_NAME = os.environ.get("RESTAURANT_NAME", "Demo Bistro")
 RESTAURANT_LAT = float(os.environ.get("RESTAURANT_LAT", "16.7050"))
 RESTAURANT_LON = float(os.environ.get("RESTAURANT_LON", "74.2433"))

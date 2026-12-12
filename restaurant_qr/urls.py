@@ -23,6 +23,8 @@ urlpatterns = [
     path("<slug:restro_slug>/api/t/<slug:table_slug>/razorpay/create/", views.api_razorpay_create_order, name="api_razorpay_create_order"),
     path("<slug:restro_slug>/api/t/<slug:table_slug>/razorpay/verify/", views.api_razorpay_verify, name="api_razorpay_verify"),
     path("<slug:restro_slug>/api/order/<int:order_id>/status/", views.api_update_order_status, name="api_update_order_status"),
+    path("<slug:restro_slug>/api/order/<int:order_id>/delete/", views.api_delete_order, name="api_delete_order"),
+    path("<slug:restro_slug>/api/order-item/<int:item_id>/delete/", views.api_delete_order_item, name="api_delete_order_item"),
     path("<slug:restro_slug>/api/alert/<int:alert_id>/resolve/", views.api_resolve_alert, name="api_resolve_alert"),
 
     # Manager Admin Dashboard (Scoped by Restaurant Slug)

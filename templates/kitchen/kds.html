@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Live KDS — {{ restaurant_name }}{% endblock %}
+{% block title %}Live KDS — {{ restaurant_name }} | {{ brand_name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
@@ -37,6 +37,17 @@
         margin: 0;
         font-size: clamp(1.3rem, 2.2vw, 2.1rem);
         letter-spacing: 0.3px;
+    }
+    .kds-brand-badge {
+        background: #1e293b;
+        color: #fbbf24;
+        border: 1px solid #f59e0b;
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-size: 0.8rem;
+        font-weight: 900;
+        letter-spacing: 1px;
+        text-transform: uppercase;
     }
     .kds-live-pill {
         background: #064e3b;
@@ -145,6 +156,9 @@
         margin: 10px 0;
         font-size: clamp(1rem, 1.2vw, 1.25rem);
         line-height: 1.35;
+        background: rgba(15, 23, 42, 0.35);
+        padding: 8px;
+        border-radius: 10px;
     }
     .station-tag {
         background: #0f172a;
@@ -187,6 +201,22 @@
         border-radius: 4px;
         font-size: 0.85rem;
         font-weight: 700;
+    }
+    .btn-del-item {
+        background: rgba(239, 68, 68, 0.16);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        border-radius: 8px;
+        padding: 4px 9px;
+        font-size: 0.82rem;
+        font-weight: 800;
+        cursor: pointer;
+        line-height: 1.2;
+        flex-shrink: 0;
+    }
+    .btn-del-item:hover {
+        background: #dc2626;
+        color: #fff;
     }
 
     .eta-pills {
@@ -233,6 +263,22 @@
         cursor: pointer;
         margin-top: 14px;
     }
+    .btn-cancel-order {
+        width: 100%;
+        margin-top: 8px;
+        background: rgba(127, 29, 29, 0.55);
+        color: #fecaca;
+        border: 1px solid #ef4444;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-weight: 800;
+        font-size: 0.88rem;
+        cursor: pointer;
+    }
+    .btn-cancel-order:hover {
+        background: #dc2626;
+        color: #fff;
+    }
     .timer-badge {
         background: #1d4ed8;
         color: #dbeafe;
@@ -267,6 +313,7 @@
 
     <div class="kds-header">
         <div class="kds-title-group">
+            <span class="kds-brand-badge">{{ brand_name }}</span>
             <h1>🔥 Live KDS — {{ restaurant_name }}</h1>
             <span class="kds-live-pill">● {{ orders|length }} Active Ticket{{ orders|length|pluralize }}</span>
             <span class="kds-clock" id="kdsLiveClock">--:--:--</span>
@@ -275,7 +322,7 @@
             <button type="button" id="audioToggleBtn" class="btn-audio" onclick="toggleKitchenAudio()">
                 🔇 Voice Alerts OFF (Tap to Turn ON)
             </button>
-            <button type="button" class="btn-test-sound" onclick="announceNewOrder('5', [{qty: 2, name: 'Butter Chicken', spice: 'Medium', customizations: [{name: 'Extra Curry'}], notes: 'Less oil'}], null, true)">
+            <button type="button" class="btn-test-sound" onclick="announceNewOrder('5', [], null, true)">
                 🔊 Test Alert
             </button>
             <button type="button" id="fullscreenBtn" class="btn-fullscreen" onclick="toggleTVFullscreen()">
@@ -302,7 +349,7 @@
                 </div>
 
                 {% for item in order.items.all %}
-                <div class="ticket-item-row">
+                <div class="ticket-item-row" id="kds-item-{{ item.id }}">
                     <span class="station-tag">{{ item.menu_item.station }}</span>
                     <div style="flex:1;">
                         <div>
@@ -320,6 +367,12 @@
                         <div class="ticket-note-box">📝 {{ item.notes }}</div>
                         {% endif %}
                     </div>
+                    <button type="button"
+                            class="btn-del-item"
+                            title="Remove this dish from order"
+                            onclick="deleteKdsOrderItem({{ order.id }}, {{ item.id }}, '{{ item.menu_item.name|escapejs }}', this)">
+                        ✕
+                    </button>
                 </div>
                 {% endfor %}
             </div>
@@ -336,6 +389,11 @@
                 {% else %}
                 <button type="button" class="btn-ready" onclick="markReady({{ order.id }}, this)">✓ Mark Ready to Serve</button>
                 {% endif %}
+                <button type="button"
+                        class="btn-cancel-order"
+                        onclick="deleteKdsOrder({{ order.id }}, '{{ order.table.number|escapejs }}', '{{ order.token_number }}', this)">
+                    🗑️ Cancel / Delete Order
+                </button>
             </div>
         </div>
         {% empty %}
@@ -461,25 +519,9 @@ function playLoudKitchenBell() {
     } catch (e) {}
 }
 
-function formatSpokenOrder(tableNumber, items) {
-    if (!Array.isArray(items) || items.length === 0) {
-        return `Attention kitchen! New order for Table ${tableNumber}.`;
-    }
-    const parts = items.map(i => {
-        const qty = i.qty || 1;
-        const name = i.name || "dish";
-        const spice = i.spice ? `, ${i.spice} spice` : "";
-        const addons = Array.isArray(i.customizations) && i.customizations.length
-            ? `, with ${i.customizations.map(c => c.name || c).join(", ")}`
-            : "";
-        const note = i.notes ? `, note: ${i.notes}` : "";
-        return `${qty} ${name}${spice}${addons}${note}`;
-    });
-    const spokenList = parts.length > 1
-        ? `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`
-        : parts[0];
-
-    return `Attention kitchen! New order for Table ${tableNumber}. ${spokenList}.`;
+function formatSpokenOrder(tableNumber) {
+    const cleanTable = String(tableNumber || "").trim();
+    return cleanTable ? `New order for Table ${cleanTable}.` : "New order received.";
 }
 
 function announceNewOrder(tableNumber, items, onComplete, forcePlay = false) {
@@ -492,11 +534,11 @@ function announceNewOrder(tableNumber, items, onComplete, forcePlay = false) {
 
     if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        const message = formatSpokenOrder(tableNumber, items);
+        const message = formatSpokenOrder(tableNumber);
 
         const utterance = new SpeechSynthesisUtterance(message);
         utterance.volume = 1.0;
-        utterance.rate = 0.92;
+        utterance.rate = 0.95;
         utterance.pitch = 1.05;
 
         let finished = false;
@@ -514,8 +556,7 @@ function announceNewOrder(tableNumber, items, onComplete, forcePlay = false) {
             window.speechSynthesis.speak(utterance);
         }, 550);
 
-        const maxDurationMs = Math.max(7000, message.length * 110 + 3000);
-        setTimeout(finishOnce, maxDurationMs);
+        setTimeout(finishOnce, 4500);
     } else if (onComplete) {
         setTimeout(onComplete, 1200);
     }
@@ -532,6 +573,10 @@ function updateTicketCountPill() {
     const pill = document.querySelector(".kds-live-pill");
     if (pill) {
         pill.textContent = `● ${count} Active Ticket${count === 1 ? "" : "s"}`;
+    }
+    const grid = document.getElementById("kdsGrid");
+    if (grid && count === 0 && !grid.querySelector(".kds-empty-state")) {
+        grid.innerHTML = `<div class="kds-empty-state">✅ All caught up! Waiting for incoming table orders...</div>`;
     }
 }
 
@@ -560,8 +605,10 @@ function renderPreparingTicketUI(orderId, mins, startIso) {
     }
 
     const actionsEl = ticketEl.querySelector(".ticket-actions");
+    const cancelBtn = actionsEl ? actionsEl.querySelector(".btn-cancel-order") : null;
+    const cancelHTML = cancelBtn ? cancelBtn.outerHTML : "";
     if (actionsEl) {
-        actionsEl.innerHTML = `<button type="button" class="btn-ready" onclick="markReady(${orderId}, this)">✓ Mark Ready to Serve</button>`;
+        actionsEl.innerHTML = `<button type="button" class="btn-ready" onclick="markReady(${orderId}, this)">✓ Mark Ready to Serve</button>${cancelHTML}`;
     }
     tickAllTimers();
 }
@@ -643,6 +690,95 @@ async function markReady(orderId, btnEl) {
     }
 }
 
+async function deleteKdsOrderItem(orderId, itemId, itemName, btnEl) {
+    if (isMutating) return;
+    if (!confirm(`Remove "${itemName}" from this order?`)) return;
+
+    isMutating = true;
+    const itemRow = document.getElementById(`kds-item-${itemId}`);
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "...";
+    }
+    if (itemRow) {
+        itemRow.style.opacity = "0.4";
+    }
+
+    try {
+        const res = await fetch(`/${RESTRO_SLUG}/api/order-item/${itemId}/delete/`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getSafeCSRFToken(),
+            },
+            body: JSON.stringify({})
+        });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        if (data.order_deleted) {
+            document.getElementById(`ticket-${orderId}`)?.remove();
+            lastKnownOrderIds.delete(String(orderId));
+            updateTicketCountPill();
+        } else {
+            itemRow?.remove();
+        }
+    } catch (err) {
+        alert("Could not remove item. Please try again.");
+        if (itemRow) itemRow.style.opacity = "1";
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.textContent = "✕";
+        }
+    } finally {
+        isMutating = false;
+        syncKdsTickets(false);
+    }
+}
+
+async function deleteKdsOrder(orderId, tableNum, tokenNum, btnEl) {
+    if (isMutating) return;
+    if (!confirm(`Cancel and permanently delete Order #${tokenNum} for Table ${tableNum}?`)) return;
+
+    isMutating = true;
+    const ticketEl = document.getElementById(`ticket-${orderId}`);
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "⏳ Deleting Order...";
+    }
+    if (ticketEl) {
+        ticketEl.style.opacity = "0.4";
+    }
+
+    try {
+        const res = await fetch(`/${RESTRO_SLUG}/api/order/${orderId}/delete/`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getSafeCSRFToken(),
+            },
+            body: JSON.stringify({})
+        });
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        ticketEl?.remove();
+        lastKnownOrderIds.delete(String(orderId));
+        updateTicketCountPill();
+    } catch (err) {
+        alert("Could not delete order. Please try again.");
+        if (ticketEl) ticketEl.style.opacity = "1";
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.textContent = "🗑️ Cancel / Delete Order";
+        }
+    } finally {
+        isMutating = false;
+        syncKdsTickets(false);
+    }
+}
+
 const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
 let kdsSocket = null;
 let lastKnownOrderIds = new Set(
@@ -687,26 +823,9 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
             const titleText = firstNew.querySelector(".ticket-table-title")?.textContent || "";
             const tableMatch = titleText.match(/Table\s+([^\s•]+)/i);
             const tableNum = tableMatch ? tableMatch[1] : (wsFallbackData?.table || "");
-            const parsedItems = Array.from(firstNew.querySelectorAll(".ticket-item-row")).map(row => {
-                const strongText = row.querySelector("strong")?.textContent || "";
-                const m = strongText.match(/^(\d+)×\s*(.+)$/);
-                const spice = (row.querySelector(".spice-tag")?.textContent || "").replace(/[()]/g, "").trim();
-                const addons = Array.from(row.querySelectorAll(".ticket-addon-badge")).map(b => ({
-                    name: b.textContent.replace(/^\+\s*/, "").trim()
-                }));
-                const noteEl = row.querySelector(".ticket-note-box");
-                const notes = noteEl ? noteEl.textContent.replace(/^📝\s*/, "").trim() : "";
-                return {
-                    qty: m ? parseInt(m[1], 10) : 1,
-                    name: m ? m[2].trim() : strongText.trim(),
-                    spice,
-                    customizations: addons,
-                    notes
-                };
-            });
-            announceNewOrder(tableNum, parsedItems.length ? parsedItems : (wsFallbackData?.items || []));
+            announceNewOrder(tableNum, []);
         } else if (triggerVoice && wsFallbackData) {
-            announceNewOrder(wsFallbackData.table || "", wsFallbackData.items || []);
+            announceNewOrder(wsFallbackData.table || "", []);
         }
     } catch (e) {
     } finally {
@@ -723,8 +842,7 @@ function connectKdsWebSocket() {
             const evt = data.event || data.type;
             if (evt === "NEW_ORDER") {
                 syncKdsTickets(true, {
-                    table: data.table || data.table_number || "",
-                    items: data.items || []
+                    table: data.table || data.table_number || ""
                 });
             } else if (evt === "ORDER_STATUS") {
                 if (data.status === "PREPARING" && data.order_id) {
@@ -734,6 +852,8 @@ function connectKdsWebSocket() {
                         data.prep_started_at || new Date().toISOString()
                     );
                 }
+                syncKdsTickets(false);
+            } else if (evt === "ORDER_DELETED" || evt === "BILL_UPDATED") {
                 syncKdsTickets(false);
             }
         } catch (err) {}
