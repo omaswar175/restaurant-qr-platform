@@ -172,3 +172,5 @@ RESTAURANT_LAT = float(os.environ.get("RESTAURANT_LAT", "16.7050"))
 RESTAURANT_LON = float(os.environ.get("RESTAURANT_LON", "74.2433"))
 GEOFENCE_RADIUS_METERS = int(os.environ.get("GEOFENCE_RADIUS_METERS", "100"))
 ENFORCE_GEOFENCE = os.environ.get("ENFORCE_GEOFENCE", "False").lower() == "true"
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
