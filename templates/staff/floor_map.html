@@ -251,7 +251,6 @@
                 <span class="table-status">{{ t.get_status_display }}</span>
                 <span class="table-alert-reason" id="table-reason-{{ t.number }}">{% for alert in alerts %}{% if alert.table_id == t.id %}🔔 {{ alert.get_alert_type_display }}{% endif %}{% endfor %}</span>
                 <small>{{ t.capacity }} Seats</small>
-                <a href="{% url 'customer_menu' restro_slug t.slug %}" target="_blank" rel="noopener" class="qr-link">Open QR View ↗</a>
             </div>
             {% endfor %}
         </section>
@@ -435,6 +434,29 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
         }
     }
 
+    function notifySeatOrWaitlistChange(formData) {
+        const action = formData.get("action");
+        if (action === "seat_waitlist" || action === "add_waitlist" || action === "cancel_waitlist") {
+            try {
+                if (floorSocket && floorSocket.readyState === WebSocket.OPEN) {
+                    floorSocket.send(JSON.stringify({
+                        event: "WAITLIST_UPDATE",
+                        action: action,
+                        entry_id: formData.get("entry_id") || "",
+                        table_id: formData.get("table_id") || "",
+                    }));
+                }
+            } catch (e) {}
+            try {
+                if ("BroadcastChannel" in window) {
+                    const bc = new BroadcastChannel(`avega_waitlist_${RESTRO_SLUG}`);
+                    bc.postMessage({ event: "WAITLIST_UPDATE", action: action, ts: Date.now() });
+                    bc.close();
+                }
+            } catch (e) {}
+        }
+    }
+
     document.addEventListener("submit", async (e) => {
         const form = e.target;
         if (!(form instanceof HTMLFormElement) || !form.classList.contains("js-floor-form")) return;
@@ -461,6 +483,7 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
             if (res.ok) {
                 const html = await res.text();
                 applyFloorDocument(html, true);
+                notifySeatOrWaitlistChange(formData);
             } else {
                 isSubmittingFloorForm = false;
                 form.submit();

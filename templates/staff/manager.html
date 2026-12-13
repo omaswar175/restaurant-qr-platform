@@ -239,22 +239,6 @@
         margin-bottom: 20px;
         font-weight: 700;
     }
-    .history-badge-paid {
-        background: #064e3b;
-        color: #6ee7b7;
-        padding: 3px 9px;
-        border-radius: 999px;
-        font-size: 0.76rem;
-        font-weight: 800;
-    }
-    .history-badge-open {
-        background: #78350f;
-        color: #fde68a;
-        padding: 3px 9px;
-        border-radius: 999px;
-        font-size: 0.76rem;
-        font-weight: 800;
-    }
 </style>
 {% endblock %}
 
@@ -263,7 +247,7 @@
     <header class="dash-header">
         <div>
             <h1>{{ restaurant_name }} — Manager Admin</h1>
-            <p class="sub">Billing, Adjustments & GST ({{ gst_percent }}%) • All Customer Bills • Tables & Auto-QRs</p>
+            <p class="sub">Billing, Adjustments & GST ({{ gst_percent }}%) • Tables & Auto-QRs</p>
         </div>
         <div class="header-nav-btns">
             <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16; border-color:#10b981;">🖨️ Print All QRs</a>
@@ -427,10 +411,10 @@
         {% endif %}
     </div>
 
-    <!-- SALES SUMMARY & ALL CUSTOMER BILLS (ANYTIME ACCESS) -->
+    <!-- SALES SUMMARY & MONTHLY REPORT -->
     <div class="mgr-card" id="liveOpsMonitor" style="margin-bottom: 28px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <h2 style="margin:0;">📑 Sales Summary & All Customer Bills</h2>
+            <h2 style="margin:0;">📑 Sales Summary</h2>
             <span id="mgrSyncBadge" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
         </div>
 
@@ -454,7 +438,7 @@
             </form>
         </div>
 
-        <div class="kpi-grid">
+        <div class="kpi-grid" style="margin-bottom:0;">
             <div class="kpi-card">
                 <div class="kpi-label">📅 Today's Sales</div>
                 <div class="kpi-value" style="color:#10b981;">₹{{ today_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ today_orders_count }} orders)</small></div>
@@ -470,68 +454,6 @@
             <div class="kpi-card">
                 <div class="kpi-label">🧾 Settled Bills Logged</div>
                 <div class="kpi-value" style="color:#6ee7b7;">{{ paid_bills_history|length }} Shown</div>
-            </div>
-        </div>
-
-        <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-                <div>
-                    <h3 style="margin:0; font-size:1rem; color:#f8fafc;">📜 All Customer Bills (Active & Settled)</h3>
-                    <small style="color:#94a3b8;">Inspect any customer's order items, table, payment method, and total anytime.</small>
-                </div>
-                <input type="search" id="billSearchInput" placeholder="Filter by Table, Order #, Dish, or UPI/Cash..."
-                       class="mgr-input" style="margin:0; max-width:290px; padding:8px 12px; font-size:0.86rem;">
-            </div>
-
-            <div class="table-responsive">
-                <table class="menu-table" id="allCustomerBillsTable" style="min-width:780px; margin-top:4px;">
-                    <thead>
-                        <tr>
-                            <th>Order #</th>
-                            <th>Table</th>
-                            <th>Items Ordered</th>
-                            <th>Status / Method</th>
-                            <th>Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for o in active_orders %}
-                        <tr class="customer-bill-row">
-                            <td><strong>#{{ o.token_number }}</strong><br><small style="color:#94a3b8;">{{ o.created_at|date:"d M, H:i" }}</small></td>
-                            <td><strong>Table {{ o.table.number }}</strong></td>
-                            <td>
-                                {% for it in o.items.all %}
-                                    {{ it.quantity }}× {{ it.menu_item.name }}{% if not forloop.last %}, {% endif %}
-                                {% endfor %}
-                            </td>
-                            <td><span class="history-badge-open">{{ o.get_status_display }}</span></td>
-                            <td><strong>₹{{ o.total_amount }}</strong></td>
-                        </tr>
-                        {% endfor %}
-
-                        {% for pb in paid_bills_history %}
-                        <tr class="customer-bill-row">
-                            <td><strong>#{{ pb.order.token_number }}</strong><br><small style="color:#94a3b8;">{{ pb.order.created_at|date:"d M, H:i" }}</small></td>
-                            <td><strong>Table {{ pb.order.table.number }}</strong></td>
-                            <td>
-                                {% for it in pb.order.items.all %}
-                                    {{ it.quantity }}× {{ it.menu_item.name }}{% if not forloop.last %}, {% endif %}
-                                {% endfor %}
-                            </td>
-                            <td>
-                                <span class="history-badge-paid">PAID • {{ pb.order.payment_method|default:"UPI" }}</span>
-                            </td>
-                            <td><strong style="color:#34d399;">₹{{ pb.grand_total }}</strong></td>
-                        </tr>
-                        {% empty %}
-                        {% if not active_orders %}
-                        <tr>
-                            <td colspan="5" style="color:#64748b; text-align:center;">No customer bills recorded yet.</td>
-                        </tr>
-                        {% endif %}
-                        {% endfor %}
-                    </tbody>
-                </table>
             </div>
         </div>
     </div>
@@ -739,23 +661,6 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         isPointerInBills = false;
     });
 
-    function applyBillSearchFilter() {
-        const searchInput = document.getElementById("billSearchInput");
-        if (!searchInput) return;
-        const q = searchInput.value.trim().toLowerCase();
-        document.querySelectorAll("#allCustomerBillsTable .customer-bill-row").forEach((row) => {
-            row.style.display = !q || row.textContent.toLowerCase().includes(q) ? "" : "none";
-        });
-    }
-
-    function bindBillSearch() {
-        const searchInput = document.getElementById("billSearchInput");
-        if (!searchInput || searchInput.dataset.boundSearch === "1") return;
-        searchInput.dataset.boundSearch = "1";
-        searchInput.addEventListener("input", applyBillSearchFilter);
-    }
-    bindBillSearch();
-
     function bindBillsFocusHandlers() {
         const billsEl = document.getElementById("liveBillsMonitor");
         if (!billsEl || billsEl.dataset.boundFocus === "1") return;
@@ -784,17 +689,10 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
             currentToast.innerHTML = freshToast.innerHTML;
         }
 
-        const preservedQuery = document.getElementById("billSearchInput")?.value || "";
         const freshMonitor = doc.getElementById("liveOpsMonitor");
         const currentMonitor = document.getElementById("liveOpsMonitor");
         if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
             currentMonitor.innerHTML = freshMonitor.innerHTML;
-            const nextSearch = document.getElementById("billSearchInput");
-            if (nextSearch && preservedQuery) {
-                nextSearch.value = preservedQuery;
-            }
-            bindBillSearch();
-            applyBillSearchFilter();
         }
 
         const freshBills = doc.getElementById("liveBillsMonitor");
@@ -843,12 +741,10 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                 if (res.ok) {
                     const html = await res.text();
                     applyFreshDocument(html);
-                } else {
-                    if (submitBtn) {
-                        submitBtn.disabled = false;
-                        submitBtn.style.opacity = "";
-                        submitBtn.textContent = origText;
-                    }
+                } else if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.style.opacity = "";
+                    submitBtn.textContent = origText;
                 }
             } catch (err) {
                 if (submitBtn) {
@@ -880,7 +776,6 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         const activeEl = document.activeElement;
         const isTypingInBills = isPointerInBills || (activeEl && activeEl.closest && activeEl.closest("#liveBillsMonitor"));
         const isTypingInMenu = activeEl && activeEl.closest && activeEl.closest("#liveMenuTable");
-        const isTypingSearch = activeEl && activeEl.id === "billSearchInput";
 
         isSyncing = true;
         try {
@@ -891,17 +786,10 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 
             const doc = new DOMParser().parseFromString(html, "text/html");
 
-            const preservedQuery = document.getElementById("billSearchInput")?.value || "";
             const freshMonitor = doc.getElementById("liveOpsMonitor");
             const currentMonitor = document.getElementById("liveOpsMonitor");
-            if (!isTypingSearch && freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
+            if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
                 currentMonitor.innerHTML = freshMonitor.innerHTML;
-                const nextSearch = document.getElementById("billSearchInput");
-                if (nextSearch && preservedQuery) {
-                    nextSearch.value = preservedQuery;
-                }
-                bindBillSearch();
-                applyBillSearchFilter();
             }
 
             if (!isTypingInBills) {

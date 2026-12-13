@@ -474,6 +474,18 @@
         line-height: 1.25;
         margin: 8px 0;
     }
+
+    #settledSessionNotice {
+        display: none;
+        background: #fef2f2;
+        border: 2px solid #ef4444;
+        color: #991b1b;
+        padding: 12px 14px;
+        border-radius: 12px;
+        margin: 10px 0;
+        font-weight: 800;
+        font-size: 0.88rem;
+    }
 </style>
 
 <!-- FULL-SCREEN 3D ROTATING PLATTER INTRO -->
@@ -521,6 +533,10 @@
             <button type="button" class="btn-pill" onclick="reopenShowcase()">✨ 3D</button>
         </div>
     </header>
+
+    <div id="settledSessionNotice">
+        🔒 This table's previous bill is settled. Ordering from this session is closed so new guests can order fresh.
+    </div>
 
     <!-- DIRECT SHOPPING & PRICE COMPARISON LINK FOR WOMEN -->
     <a href="https://shopping.google.co.in/" target="_blank" rel="noopener noreferrer" class="shop-compare-banner">
@@ -756,14 +772,37 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}?v=5"></script>
+<script src="{% static 'js/cart.js' %}?v=6"></script>
 <script>
 const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const BRAND_NAME = "{{ brand_name|escapejs }}";
 const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
+const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
+
+function applySettledSessionState() {
+    let locked = false;
+    try {
+        locked = sessionStorage.getItem(SETTLED_LOCK_KEY) === "1";
+    } catch (e) {}
+    window.__SESSION_SETTLED__ = locked;
+    const notice = document.getElementById("settledSessionNotice");
+    if (notice) notice.style.display = locked ? "block" : "none";
+    if (locked) {
+        document.querySelectorAll(".btn-add, #heroQuickAddBtn, #cartBar .btn-primary").forEach(btn => {
+            btn.disabled = true;
+            btn.style.opacity = "0.5";
+            btn.style.cursor = "not-allowed";
+        });
+    }
+}
+document.addEventListener("DOMContentLoaded", applySettledSessionState);
 
 window.addDishWithExtras = function (itemId, name, basePrice) {
+    if (window.__SESSION_SETTLED__) {
+        alert("This table's bill is settled. Previous session cannot place new orders.");
+        return;
+    }
     const selectedCustomizations = [];
     document.querySelectorAll(`.addon-cb-${itemId}:checked`).forEach(cb => {
         selectedCustomizations.push({
@@ -911,6 +950,10 @@ window.filterMenu = function (category, btn) {
         const quickBtn = document.getElementById("heroQuickAddBtn");
         quickBtn.style.display = current.id ? "" : "none";
         quickBtn.onclick = () => {
+            if (window.__SESSION_SETTLED__) {
+                alert("This table's bill is settled. Previous session cannot place new orders.");
+                return;
+            }
             if (current.id && typeof addToCart === "function") {
                 addToCart(current.id, current.name, current.price);
             }

@@ -1,5 +1,44 @@
 const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, qty }
 
+const ALERT_CONFIRM_MESSAGES = {
+    WATER: "Water refill request sent to waiter!",
+    NAPKINS: "Napkin request sent to waiter!",
+    WAITER: "Waiter has been called to your table!",
+    BILL: "Bill request sent to waiter/manager!",
+};
+
+function showAssistancePopup(message) {
+    let toast = document.getElementById("assistanceToastPopup");
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "assistanceToastPopup";
+        toast.style.cssText = `
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10000;
+            background: #065f46;
+            color: #ecfdf5;
+            border: 2px solid #34d399;
+            padding: 12px 18px;
+            border-radius: 12px;
+            font-weight: 800;
+            font-size: 0.92rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+            text-align: center;
+            max-width: 90vw;
+        `;
+        document.body.appendChild(toast);
+    }
+    toast.textContent = `✅ ${message}`;
+    toast.style.display = "block";
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => {
+        toast.style.display = "none";
+    }, 3500);
+}
+
 function getRestroSlug() {
     const shell = document.querySelector(".app-shell");
     return (
@@ -173,7 +212,6 @@ function buildCartKey(id, spice, customizations, notes) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    // 1. Create Slide-Up Cart Drawer
     const backdrop = document.createElement("div");
     backdrop.id = "cartDrawerBackdrop";
     backdrop.onclick = () => toggleCartDrawer(false);
@@ -197,7 +235,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (e.key === "Escape") toggleCartDrawer(false);
     });
 
-    // 2. Attach Swiggy Stepper beside every .btn-add and listen for spice changes
     document.querySelectorAll(".dish-actions").forEach((actions) => {
         const spiceSelect = actions.querySelector(".spice-select");
         const addBtn = actions.querySelector(".btn-add");
@@ -239,7 +276,6 @@ document.addEventListener("DOMContentLoaded", () => {
         spiceSelect.addEventListener("change", renderCartUI);
     });
 
-    // 3. Make the left side of #cartBar toggle the slide-up cart drawer
     const cartBar = document.getElementById("cartBar");
     if (cartBar && cartBar.firstElementChild) {
         cartBar.firstElementChild.style.cursor = "pointer";
@@ -251,6 +287,10 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function addToCart(id, name, price, extras = {}) {
+    if (window.__SESSION_SETTLED__) {
+        alert("This table's bill is settled. Previous session cannot place new orders.");
+        return;
+    }
     const spiceEl = document.getElementById(`spice-${id}`);
     const spice = extras.spice || (spiceEl ? spiceEl.value : "Medium");
     const customizations = Array.isArray(extras.customizations) ? extras.customizations : [];
@@ -309,7 +349,6 @@ function toggleCartDrawer(forceState) {
 }
 
 function renderCartUI() {
-    // 1. Toggle + Add vs - 1 + on every dish card
     document.querySelectorAll(".dish-actions").forEach((actions) => {
         const spiceSelect = actions.querySelector(".spice-select");
         const addBtn = actions.querySelector(".btn-add");
@@ -331,7 +370,6 @@ function renderCartUI() {
         }
     });
 
-    // 2. Render Drawer Items & Totals
     let totalQty = 0;
     let totalAmount = 0;
     const listEl = document.getElementById("drawerItemsList");
@@ -373,7 +411,6 @@ function renderCartUI() {
         }
     });
 
-    // 3. Update Sticky Bottom Bar
     const cartBar = document.getElementById("cartBar");
     const cartCount = document.getElementById("cartCount");
     const cartTotal = document.getElementById("cartTotal");
@@ -398,6 +435,10 @@ function getSafeCSRFToken() {
 let isPlacingOrder = false;
 
 async function placeOrder(tableSlug) {
+    if (window.__SESSION_SETTLED__) {
+        alert("This table's bill is settled. Previous session cannot place new orders.");
+        return;
+    }
     if (isPlacingOrder) return;
     const items = Object.values(cart);
     if (items.length === 0) return;
@@ -474,6 +515,7 @@ let isSendingAlert = false;
 async function sendAlert(tableSlug, alertType) {
     if (isSendingAlert) return;
     isSendingAlert = true;
+    const defaultMsg = ALERT_CONFIRM_MESSAGES[alertType] || "Request sent to waiter!";
     try {
         const res = await fetch(`${getRestroPrefix()}/api/t/${tableSlug}/alert/`, {
             method: "POST",
@@ -484,12 +526,15 @@ async function sendAlert(tableSlug, alertType) {
             body: JSON.stringify({ alert_type: alertType }),
         });
         const data = await res.json().catch(() => ({}));
+        document.getElementById("waiterModal")?.close();
         if (res.ok) {
-            document.getElementById("waiterModal")?.close();
-            alert("Staff notified! Someone will be at your table shortly.");
-        } else if (data.error) {
-            alert(data.error);
+            showAssistancePopup(data.message || defaultMsg);
+        } else {
+            showAssistancePopup(data.error || defaultMsg);
         }
+    } catch (err) {
+        document.getElementById("waiterModal")?.close();
+        showAssistancePopup(defaultMsg);
     } finally {
         isSendingAlert = false;
     }
