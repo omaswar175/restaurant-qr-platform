@@ -87,7 +87,7 @@
         transition: background 0.2s ease;
     }
     .btn-audio.enabled { background: #16a34a; }
-    .btn-test-sound, .btn-fullscreen, .btn-nav-link {
+    .btn-test-sound, .btn-fullscreen {
         background: #1e293b;
         color: #f8fafc;
         border: 1px solid #475569;
@@ -96,12 +96,11 @@
         font-weight: 700;
         cursor: pointer;
         font-size: clamp(0.85rem, 1vw, 1rem);
-        text-decoration: none;
         display: inline-flex;
         align-items: center;
         gap: 6px;
     }
-    .btn-fullscreen:hover, .btn-test-sound:hover, .btn-nav-link:hover {
+    .btn-fullscreen:hover, .btn-test-sound:hover {
         background: #334155;
     }
 
@@ -323,8 +322,6 @@
             <span class="kds-clock" id="kdsLiveClock">--:--:--</span>
         </div>
         <div class="audio-controls">
-            <a href="{% url 'manager_dashboard' restro_slug %}" class="btn-nav-link">← Manager Dashboard</a>
-            <a href="{% url 'staff_floor_map' restro_slug %}" class="btn-nav-link">🗺️ Floor Map</a>
             <button type="button" id="audioToggleBtn" class="btn-audio" onclick="toggleKitchenAudio()">
                 🔇 Voice Alerts OFF (Tap to Turn ON)
             </button>
@@ -418,9 +415,9 @@ const KDS_AUDIO_KEY = `kds_audio_enabled_${RESTRO_SLUG}`;
 const selectedEtas = {};
 let audioCtx = null;
 
-// Per-order and per-item concurrency locks so multiple orders can be updated simultaneously
 const mutatingOrders = new Set();
 const mutatingItems = new Set();
+const announcedOrderIds = new Set();
 
 function isAnyMutationActive() {
     return mutatingOrders.size > 0 || mutatingItems.size > 0;
@@ -463,16 +460,18 @@ function updateKDSClock() {
 updateKDSClock();
 setInterval(updateKDSClock, 1000);
 
-function toggleTVFullscreen() {
+function syncFullscreenButton() {
     const btn = document.getElementById("fullscreenBtn");
+    if (!btn) return;
+    btn.textContent = document.fullscreenElement ? "↙ Exit Full Screen" : "🖥️ TV Full Screen";
+}
+document.addEventListener("fullscreenchange", syncFullscreenButton);
+
+function toggleTVFullscreen() {
     if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().then(() => {
-            if (btn) btn.textContent = "↙ Exit Full Screen";
-        }).catch(() => {});
+        document.documentElement.requestFullscreen().catch(() => {});
     } else {
-        document.exitFullscreen().then(() => {
-            if (btn) btn.textContent = "🖥️ TV Full Screen";
-        }).catch(() => {});
+        document.exitFullscreen().catch(() => {});
     }
 }
 
@@ -816,6 +815,7 @@ async function deleteKdsOrder(orderId, tableNum, tokenNum, btnEl) {
 
 const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
 let kdsSocket = null;
+let kdsReconnectTimer = null;
 let lastKnownOrderIds = new Set(
     Array.from(document.querySelectorAll(".ticket[id^='ticket-']"))
          .map(el => el.id.replace("ticket-", ""))
@@ -826,7 +826,7 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
     if (isSyncing || isAnyMutationActive()) return;
     isSyncing = true;
     try {
-        const res = await fetch(window.location.href, { cache: "no-store" });
+        const res = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin" });
         if (!res.ok || isAnyMutationActive()) return;
         const html = await res.text();
         if (isAnyMutationActive()) return;
@@ -837,7 +837,10 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
         if (!freshGrid || !currentGrid) return;
 
         const freshTickets = Array.from(freshGrid.querySelectorAll(".ticket[id^='ticket-']"));
-        const newTickets = freshTickets.filter(el => !lastKnownOrderIds.has(el.id.replace("ticket-", "")));
+        const newTickets = freshTickets.filter(el => {
+            const id = el.id.replace("ticket-", "");
+            return !lastKnownOrderIds.has(id) && !mutatingOrders.has(Number(id));
+        });
 
         currentGrid.innerHTML = freshGrid.innerHTML;
         lastKnownOrderIds = new Set(freshTickets.map(el => el.id.replace("ticket-", "")));
@@ -855,12 +858,20 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
 
         if (newTickets.length > 0) {
             const firstNew = newTickets[0];
-            const titleText = firstNew.querySelector(".ticket-table-title")?.textContent || "";
-            const tableMatch = titleText.match(/Table\s+([^\s•]+)/i);
-            const tableNum = tableMatch ? tableMatch[1] : (wsFallbackData?.table || "");
-            announceNewOrder(tableNum, []);
+            const firstId = firstNew.id.replace("ticket-", "");
+            if (!announcedOrderIds.has(firstId)) {
+                announcedOrderIds.add(firstId);
+                const titleText = firstNew.querySelector(".ticket-table-title")?.textContent || "";
+                const tableMatch = titleText.match(/Table\s+([^\s•]+)/i);
+                const tableNum = tableMatch ? tableMatch[1] : (wsFallbackData?.table || "");
+                announceNewOrder(tableNum, []);
+            }
         } else if (triggerVoice && wsFallbackData) {
-            announceNewOrder(wsFallbackData.table || "", []);
+            const fallbackKey = wsFallbackData.order_id ? String(wsFallbackData.order_id) : null;
+            if (!fallbackKey || !announcedOrderIds.has(fallbackKey)) {
+                if (fallbackKey) announcedOrderIds.add(fallbackKey);
+                announceNewOrder(wsFallbackData.table || "", []);
+            }
         }
     } catch (e) {
     } finally {
@@ -869,6 +880,14 @@ async function syncKdsTickets(triggerVoice = false, wsFallbackData = null) {
 }
 
 function connectKdsWebSocket() {
+    if (kdsReconnectTimer) {
+        clearTimeout(kdsReconnectTimer);
+        kdsReconnectTimer = null;
+    }
+    if (kdsSocket && (kdsSocket.readyState === WebSocket.OPEN || kdsSocket.readyState === WebSocket.CONNECTING)) {
+        return;
+    }
+
     kdsSocket = new WebSocket(`${wsProto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
     kdsSocket.onmessage = (e) => {
@@ -877,15 +896,20 @@ function connectKdsWebSocket() {
             const evt = data.event || data.type;
             if (evt === "NEW_ORDER") {
                 syncKdsTickets(true, {
+                    order_id: data.order_id || null,
                     table: data.table || data.table_number || ""
                 });
             } else if (evt === "ORDER_STATUS") {
-                if (data.status === "PREPARING" && data.order_id && !mutatingOrders.has(data.order_id)) {
+                if (data.status === "PREPARING" && data.order_id && !mutatingOrders.has(Number(data.order_id))) {
                     renderPreparingTicketUI(
                         data.order_id,
                         data.estimated_mins || 15,
                         data.prep_started_at || new Date().toISOString()
                     );
+                } else if (data.status === "READY" || data.status === "SERVED" || data.status === "PAID") {
+                    document.getElementById(`ticket-${data.order_id}`)?.remove();
+                    lastKnownOrderIds.delete(String(data.order_id));
+                    updateTicketCountPill();
                 }
                 syncKdsTickets(false);
             } else if (evt === "ORDER_DELETED" || evt === "BILL_UPDATED") {
@@ -895,11 +919,18 @@ function connectKdsWebSocket() {
     };
 
     kdsSocket.onclose = () => {
-        setTimeout(connectKdsWebSocket, 2000);
+        if (!kdsReconnectTimer) {
+            kdsReconnectTimer = setTimeout(() => {
+                kdsReconnectTimer = null;
+                connectKdsWebSocket();
+            }, 2000);
+        }
     };
 
     kdsSocket.onerror = () => {
-        kdsSocket.close();
+        if (kdsSocket && kdsSocket.readyState === WebSocket.OPEN) {
+            kdsSocket.close();
+        }
     };
 }
 connectKdsWebSocket();

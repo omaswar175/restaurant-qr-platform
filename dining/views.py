@@ -37,6 +37,7 @@ from .models import (
 )
 
 logger = logging.getLogger(__name__)
+SESSION_EPOCH_TTL = 60 * 60 * 24 * 30  # 30 days
 
 
 def get_razorpay_credentials():
@@ -84,16 +85,20 @@ def is_rate_limited(request, scope, limit=10, window_secs=60):
     ip = forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR", "unknown")
     key = f"rl:{scope}:{ip}"
     try:
-        count = cache.get(key, 0)
-        if count >= limit:
-            return True
-        if count == 0:
-            cache.set(key, 1, timeout=window_secs)
-        else:
-            cache.incr(key)
+        added = cache.add(key, 1, timeout=window_secs)
+        if added:
+            return False
+        count = cache.incr(key)
+        return count > limit
     except Exception:
-        pass
-    return False
+        return False
+
+
+def _csv_safe(value):
+    text = str(value if value is not None else "")
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+    return text
 
 
 def parse_json_body(request):
@@ -237,7 +242,7 @@ def get_table_session_epoch(restaurant_slug, table_slug):
     epoch = cache.get(key)
     if epoch is None:
         epoch = 1
-        cache.set(key, epoch, timeout=None)
+        cache.set(key, epoch, timeout=SESSION_EPOCH_TTL)
     try:
         return int(epoch)
     except (ValueError, TypeError):
@@ -248,7 +253,7 @@ def bump_table_session_epoch(restaurant_slug, table_slug):
     key = f"table_epoch:{restaurant_slug}:{table_slug}"
     current = get_table_session_epoch(restaurant_slug, table_slug)
     new_epoch = current + 1
-    cache.set(key, new_epoch, timeout=None)
+    cache.set(key, new_epoch, timeout=SESSION_EPOCH_TTL)
     return new_epoch
 
 
@@ -387,15 +392,17 @@ def customer_menu(request, restro_slug, table_slug):
 
     current_epoch = get_table_session_epoch(restaurant.slug, table.slug)
     sess_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
+    has_user_epoch = request.session.get(sess_key) is not None
     user_epoch = safe_int(request.session.get(sess_key), default=current_epoch, min_val=0, max_val=1_000_000_000)
 
-    if request.GET.get("ended") == "1" or (request.session.get(sess_key) is not None and user_epoch < current_epoch):
-        return render(request, "customer/session_ended.html", {
-            **base_context(restaurant),
-            "table": table,
-        })
+    is_ended = (
+        request.GET.get("ended") == "1"
+        or request.GET.get("settled") == "1"
+        or (has_user_epoch and user_epoch < current_epoch)
+    )
 
-    request.session[sess_key] = current_epoch
+    if not is_ended:
+        request.session[sess_key] = current_epoch
 
     menu_items = MenuItem.objects.filter(restaurant=restaurant, is_available=True)
     featured_items = menu_items.filter(is_featured=True)[:6]
@@ -410,6 +417,7 @@ def customer_menu(request, restro_slug, table_slug):
         "featured_items": featured_items,
         "active_orders": active_orders,
         "session_epoch": current_epoch,
+        "session_ended": is_ended,
     })
     return render(request, "customer/menu.html", ctx)
 
@@ -963,22 +971,7 @@ def api_resolve_alert(request, restro_slug, alert_id):
         alert.save(update_fields=["is_resolved"])
 
         table = DiningTable.objects.select_for_update().get(id=alert.table.id)
-        active_orders = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
-        if ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).exists():
-            restored_status = "HELP"
-        elif active_orders.filter(status="PAYMENT_PENDING").exists():
-            restored_status = "BILL"
-        elif active_orders.filter(status__in=["READY", "SERVED"]).exists():
-            restored_status = "EATING"
-        elif active_orders.filter(status="PREPARING").exists():
-            restored_status = "PREPARING"
-        elif active_orders.exists():
-            restored_status = "ORDERING"
-        else:
-            restored_status = "AVAILABLE"
-
-        table.status = restored_status
-        table.save(update_fields=["status"])
+        restored_status = sync_table_status_from_orders(restaurant, table)
 
     broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": restored_status})
     return JsonResponse({"ok": True})
@@ -1188,6 +1181,7 @@ def api_razorpay_verify(request, restro_slug, table_slug):
                 order.payment_method = "RAZORPAY"
                 order.save(update_fields=["status", "payment_method"])
 
+            ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).update(is_resolved=True)
             table.status = "AVAILABLE"
             table.save(update_fields=["status"])
             settled_now = True
@@ -1196,13 +1190,13 @@ def api_razorpay_verify(request, restro_slug, table_slug):
 
     if settled_now:
         bump_table_session_epoch(restaurant.slug, table_slug)
-        broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table_number})
         broadcast_live(restaurant.slug, {
             "event": "TABLE_UPDATE",
             "table": table_number,
             "status": "AVAILABLE",
             "suggested_guest": suggested_guest,
         })
+        broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table_number})
 
     return JsonResponse({"ok": True, "paid": True, "payment_id": rzp_payment_id})
 
@@ -1235,7 +1229,7 @@ def manager_dashboard(request, restro_slug):
     selected_paid_qs = selected_month_qs.filter(status="PAID")
 
     if request.GET.get("export") == "csv":
-        response = HttpResponse(content_type="text/csv")
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="{restaurant.slug}_Sales_{selected_month_str}.csv"'
         writer = csv.writer(response)
         writer.writerow([
@@ -1256,16 +1250,16 @@ def manager_dashboard(request, restro_slug):
             items_text = "; ".join(f"{it.quantity}x {it.menu_item.name}" for it in o.items.all())
             gst_val = compute_gst_amount(o.total_amount, restaurant)
             writer.writerow([
-                o.token_number,
-                local_dt.strftime("%Y-%m-%d"),
-                local_dt.strftime("%H:%M"),
-                f"Table {o.table.number}",
-                items_text,
+                _csv_safe(o.token_number),
+                _csv_safe(local_dt.strftime("%Y-%m-%d")),
+                _csv_safe(local_dt.strftime("%H:%M")),
+                _csv_safe(f"Table {o.table.number}"),
+                _csv_safe(items_text),
                 f"{o.total_amount:.2f}",
                 f"{gst_val:.2f}",
                 f"{o.tip_amount:.2f}",
                 f"{(o.total_amount + gst_val + o.tip_amount):.2f}",
-                o.payment_method or "UPI",
+                _csv_safe(o.payment_method or "UPI"),
                 o.split_count or 1,
             ])
         return response
@@ -1365,6 +1359,8 @@ def manager_dashboard(request, restro_slug):
             message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.token_number})!"
 
         elif action == "manual_bill_override":
+            target_subtotal = Decimal("0.00")
+            unpaid_orders = []
             with transaction.atomic():
                 table = get_object_or_404(DiningTable.objects.select_for_update(), id=request.POST.get("table_id"), restaurant=restaurant)
                 unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
@@ -1428,6 +1424,7 @@ def manager_dashboard(request, restro_slug):
                             order.payment_method = "CASH"
                         order.save(update_fields=["status", "payment_method"])
 
+                    ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).update(is_resolved=True)
                     table.status = "AVAILABLE"
                     table.save(update_fields=["status"])
                     settled_now = True
@@ -1436,13 +1433,13 @@ def manager_dashboard(request, restro_slug):
 
             if settled_now:
                 bump_table_session_epoch(restaurant.slug, table.slug)
-                broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
                 broadcast_live(restaurant.slug, {
                     "event": "TABLE_UPDATE",
                     "table": table.number,
                     "status": "AVAILABLE",
                     "suggested_guest": suggested_guest,
                 })
+                broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
                 message = f"Payment verified & Table {table.number} is now settled and FREE!"
 
         elif action == "toggle_featured":

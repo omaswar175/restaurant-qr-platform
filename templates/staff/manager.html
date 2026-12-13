@@ -239,19 +239,21 @@
         margin-bottom: 20px;
         font-weight: 700;
     }
-    .ops-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 18px;
+    .history-badge-paid {
+        background: #064e3b;
+        color: #6ee7b7;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 800;
     }
-    @media (max-width: 960px) {
-        .ops-grid { grid-template-columns: 1fr; }
-    }
-    .ops-box {
-        background: #0f172a;
-        padding: 16px;
-        border-radius: 12px;
-        border: 1px solid #334155;
+    .history-badge-open {
+        background: #78350f;
+        color: #fde68a;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 800;
     }
 </style>
 {% endblock %}
@@ -261,11 +263,9 @@
     <header class="dash-header">
         <div>
             <h1>{{ restaurant_name }} — Manager Admin</h1>
-            <p class="sub">Full Operations Monitor • Live Bills, Manual Adjustments & GST ({{ gst_percent }}%) • Tables & Auto-QRs</p>
+            <p class="sub">Billing, Adjustments & GST ({{ gst_percent }}%) • All Customer Bills • Tables & Auto-QRs</p>
         </div>
         <div class="header-nav-btns">
-            <a href="{% url 'kitchen_display' restro_slug %}" class="nav-pill-btn">🔥 Live KDS</a>
-            <a href="{% url 'staff_floor_map' restro_slug %}" class="nav-pill-btn">🗺️ Floor Map</a>
             <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16; border-color:#10b981;">🖨️ Print All QRs</a>
         </div>
     </header>
@@ -344,7 +344,6 @@
                     </div>
                     {% endfor %}
 
-                    <!-- MANUAL BILL SUBTOTAL OVERRIDE / DISCOUNT -->
                     {% if not tb.payment_pending %}
                     <form method="POST" class="js-ajax-form" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; margin-top:8px;">
                         {% csrf_token %}
@@ -428,14 +427,13 @@
         {% endif %}
     </div>
 
-    <!-- MANAGER-ONLY LIVE KDS & FLOOR OPERATIONS MONITOR -->
+    <!-- SALES SUMMARY & ALL CUSTOMER BILLS (ANYTIME ACCESS) -->
     <div class="mgr-card" id="liveOpsMonitor" style="margin-bottom: 28px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <h2 style="margin:0;">📊 Live KDS & Floor Operations Record</h2>
+            <h2 style="margin:0;">📑 Sales Summary & All Customer Bills</h2>
             <span id="mgrSyncBadge" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
         </div>
 
-        <!-- OWNER MONTHLY SALES REPORT & CSV EXPORT -->
         <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
                 <strong style="color:#f8fafc; font-size:0.98rem;">📈 Owner Monthly Sales & GST Report</strong>
@@ -470,56 +468,70 @@
                 <div class="kpi-value" style="color:#fbbf24;">₹{{ total_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ total_orders }} paid)</small></div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">🔔 Active Table Alerts</div>
-                <div class="kpi-value" style="color:{% if alerts %}#f59e0b{% else %}#6ee7b7{% endif %};">{{ alerts|length }} Pending</div>
+                <div class="kpi-label">🧾 Settled Bills Logged</div>
+                <div class="kpi-value" style="color:#6ee7b7;">{{ paid_bills_history|length }} Shown</div>
             </div>
         </div>
 
-        <div class="ops-grid">
-            <div class="ops-box">
-                <h3 style="margin:0 0 10px; font-size:0.98rem; color:#93c5fd;">🍳 Active Kitchen Queue ({{ active_orders|length }})</h3>
-                {% for o in active_orders %}
-                <div style="padding:8px 0; border-bottom:1px dashed #334155; font-size:0.9rem;">
-                    <div style="display:flex; justify-content:space-between;">
-                        <span><strong>Table {{ o.table.number }} • #{{ o.token_number }}</strong></span>
-                        <span style="color:#fbbf24; font-weight:700;">
-                            {{ o.get_status_display }}{% if o.estimated_mins %} ({{ o.estimated_mins }}m){% endif %}
-                        </span>
-                    </div>
-                    <div style="color:#94a3b8; font-size:0.84rem; margin-top:3px;">
-                        {% for it in o.items.all %}
-                            {{ it.quantity }}× {{ it.menu_item.name }} ({{ it.spice_level }})
-                            {% if it.selected_customizations %}[{% for c in it.selected_customizations %}+{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}]{% endif %}
-                            {% if it.notes %}<em style="color:#fde68a;">“{{ it.notes }}”{% if it.extra_charge > 0 %} (+₹{{ it.extra_charge }}){% endif %}</em>{% endif %}
-                            {% if not forloop.last %}, {% endif %}
-                        {% endfor %}
-                    </div>
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                <div>
+                    <h3 style="margin:0; font-size:1rem; color:#f8fafc;">📜 All Customer Bills (Active & Settled)</h3>
+                    <small style="color:#94a3b8;">Inspect any customer's order items, table, payment method, and total anytime.</small>
                 </div>
-                {% empty %}
-                <p style="color:#64748b; font-size:0.88rem; margin:0;">No active kitchen orders right now.</p>
-                {% endfor %}
+                <input type="search" id="billSearchInput" placeholder="Filter by Table, Order #, Dish, or UPI/Cash..."
+                       class="mgr-input" style="margin:0; max-width:290px; padding:8px 12px; font-size:0.86rem;">
             </div>
 
-            <div class="ops-box">
-                <h3 style="margin:0 0 10px; font-size:0.98rem; color:#6ee7b7;">🗺️ Live Floor & Service Status ({{ tables|length }} Tables)</h3>
-                <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin-bottom:12px;">
-                    {% for t in tables %}
-                    <div style="padding:8px 10px; border-radius:8px; background:#1e293b; border:1px solid #475569; font-size:0.85rem;">
-                        <strong>T{{ t.number }}</strong>: {{ t.get_status_display }}
-                    </div>
-                    {% endfor %}
-                </div>
+            <div class="table-responsive">
+                <table class="menu-table" id="allCustomerBillsTable" style="min-width:780px; margin-top:4px;">
+                    <thead>
+                        <tr>
+                            <th>Order #</th>
+                            <th>Table</th>
+                            <th>Items Ordered</th>
+                            <th>Status / Method</th>
+                            <th>Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for o in active_orders %}
+                        <tr class="customer-bill-row">
+                            <td><strong>#{{ o.token_number }}</strong><br><small style="color:#94a3b8;">{{ o.created_at|date:"d M, H:i" }}</small></td>
+                            <td><strong>Table {{ o.table.number }}</strong></td>
+                            <td>
+                                {% for it in o.items.all %}
+                                    {{ it.quantity }}× {{ it.menu_item.name }}{% if not forloop.last %}, {% endif %}
+                                {% endfor %}
+                            </td>
+                            <td><span class="history-badge-open">{{ o.get_status_display }}</span></td>
+                            <td><strong>₹{{ o.total_amount }}</strong></td>
+                        </tr>
+                        {% endfor %}
 
-                {% if alerts %}
-                <div style="border-top:1px dashed #334155; padding-top:10px;">
-                    <strong style="font-size:0.85rem; color:#fca5a5;">🔔 Pending Service Alerts:</strong>
-                    {% for a in alerts %}
-                    <div style="font-size:0.85rem; color:#fecaca; margin-top:4px;">
-                        • Table {{ a.table.number }} — {{ a.get_alert_type_display }}
-                    </div>
-                    {% endfor %}
-                </div>
-                {% endif %}
+                        {% for pb in paid_bills_history %}
+                        <tr class="customer-bill-row">
+                            <td><strong>#{{ pb.order.token_number }}</strong><br><small style="color:#94a3b8;">{{ pb.order.created_at|date:"d M, H:i" }}</small></td>
+                            <td><strong>Table {{ pb.order.table.number }}</strong></td>
+                            <td>
+                                {% for it in pb.order.items.all %}
+                                    {{ it.quantity }}× {{ it.menu_item.name }}{% if not forloop.last %}, {% endif %}
+                                {% endfor %}
+                            </td>
+                            <td>
+                                <span class="history-badge-paid">PAID • {{ pb.order.payment_method|default:"UPI" }}</span>
+                            </td>
+                            <td><strong style="color:#34d399;">₹{{ pb.grand_total }}</strong></td>
+                        </tr>
+                        {% empty %}
+                        {% if not active_orders %}
+                        <tr>
+                            <td colspan="5" style="color:#64748b; text-align:center;">No customer bills recorded yet.</td>
+                        </tr>
+                        {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -716,6 +728,7 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 (function initManagerLiveSync() {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     let mgrSocket = null;
+    let reconnectTimer = null;
     let isSyncing = false;
     let isFormSubmitting = false;
     let isPointerInBills = false;
@@ -725,6 +738,23 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         isSyncing = false;
         isPointerInBills = false;
     });
+
+    function applyBillSearchFilter() {
+        const searchInput = document.getElementById("billSearchInput");
+        if (!searchInput) return;
+        const q = searchInput.value.trim().toLowerCase();
+        document.querySelectorAll("#allCustomerBillsTable .customer-bill-row").forEach((row) => {
+            row.style.display = !q || row.textContent.toLowerCase().includes(q) ? "" : "none";
+        });
+    }
+
+    function bindBillSearch() {
+        const searchInput = document.getElementById("billSearchInput");
+        if (!searchInput || searchInput.dataset.boundSearch === "1") return;
+        searchInput.dataset.boundSearch = "1";
+        searchInput.addEventListener("input", applyBillSearchFilter);
+    }
+    bindBillSearch();
 
     function bindBillsFocusHandlers() {
         const billsEl = document.getElementById("liveBillsMonitor");
@@ -754,10 +784,17 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
             currentToast.innerHTML = freshToast.innerHTML;
         }
 
+        const preservedQuery = document.getElementById("billSearchInput")?.value || "";
         const freshMonitor = doc.getElementById("liveOpsMonitor");
         const currentMonitor = document.getElementById("liveOpsMonitor");
         if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
             currentMonitor.innerHTML = freshMonitor.innerHTML;
+            const nextSearch = document.getElementById("billSearchInput");
+            if (nextSearch && preservedQuery) {
+                nextSearch.value = preservedQuery;
+            }
+            bindBillSearch();
+            applyBillSearchFilter();
         }
 
         const freshBills = doc.getElementById("liveBillsMonitor");
@@ -807,9 +844,11 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                     const html = await res.text();
                     applyFreshDocument(html);
                 } else {
-                    isFormSubmitting = false;
-                    form.submit();
-                    return;
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.style.opacity = "";
+                        submitBtn.textContent = origText;
+                    }
                 }
             } catch (err) {
                 if (submitBtn) {
@@ -840,20 +879,29 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         if (isSyncing || isFormSubmitting) return;
         const activeEl = document.activeElement;
         const isTypingInBills = isPointerInBills || (activeEl && activeEl.closest && activeEl.closest("#liveBillsMonitor"));
+        const isTypingInMenu = activeEl && activeEl.closest && activeEl.closest("#liveMenuTable");
+        const isTypingSearch = activeEl && activeEl.id === "billSearchInput";
 
         isSyncing = true;
         try {
-            const res = await fetch(window.location.href, { cache: "no-store" });
+            const res = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin" });
             if (!res.ok || isFormSubmitting) return;
             const html = await res.text();
             if (isFormSubmitting) return;
 
             const doc = new DOMParser().parseFromString(html, "text/html");
 
+            const preservedQuery = document.getElementById("billSearchInput")?.value || "";
             const freshMonitor = doc.getElementById("liveOpsMonitor");
             const currentMonitor = document.getElementById("liveOpsMonitor");
-            if (freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
+            if (!isTypingSearch && freshMonitor && currentMonitor && freshMonitor.innerHTML !== currentMonitor.innerHTML) {
                 currentMonitor.innerHTML = freshMonitor.innerHTML;
+                const nextSearch = document.getElementById("billSearchInput");
+                if (nextSearch && preservedQuery) {
+                    nextSearch.value = preservedQuery;
+                }
+                bindBillSearch();
+                applyBillSearchFilter();
             }
 
             if (!isTypingInBills) {
@@ -865,6 +913,14 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                     bindBillsFocusHandlers();
                 }
             }
+
+            if (!isTypingInMenu) {
+                const freshMenu = doc.getElementById("liveMenuTable");
+                const currentMenu = document.getElementById("liveMenuTable");
+                if (freshMenu && currentMenu && freshMenu.innerHTML !== currentMenu.innerHTML) {
+                    currentMenu.innerHTML = freshMenu.innerHTML;
+                }
+            }
         } catch (err) {
             console.warn("Manager sync error:", err);
         } finally {
@@ -873,6 +929,14 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     }
 
     function connectManagerWebSocket() {
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+        if (mgrSocket && (mgrSocket.readyState === WebSocket.OPEN || mgrSocket.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+
         mgrSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
         mgrSocket.onopen = () => {
@@ -884,7 +948,19 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
             try {
                 const data = JSON.parse(e.data);
                 const evt = data.event || data.type || "";
-                if (["NEW_ORDER", "ORDER_STATUS", "TABLE_UPDATE", "NEW_ALERT", "WAITER_ALERT", "ALERT_RESOLVED", "BILL_UPDATED", "BILL_APPROVED", "PAYMENT_SUBMITTED", "PAYMENT_CONFIRMED"].includes(evt)) {
+                if ([
+                    "NEW_ORDER",
+                    "ORDER_STATUS",
+                    "ORDER_DELETED",
+                    "TABLE_UPDATE",
+                    "NEW_ALERT",
+                    "WAITER_ALERT",
+                    "ALERT_RESOLVED",
+                    "BILL_UPDATED",
+                    "BILL_APPROVED",
+                    "PAYMENT_SUBMITTED",
+                    "PAYMENT_CONFIRMED",
+                ].includes(evt)) {
                     refreshLiveOpsPanel();
                 }
             } catch (err) {}
@@ -893,11 +969,18 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         mgrSocket.onclose = () => {
             const badge = document.getElementById("mgrSyncBadge");
             if (badge) badge.textContent = "● Reconnecting...";
-            setTimeout(connectManagerWebSocket, 2000);
+            if (!reconnectTimer) {
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    connectManagerWebSocket();
+                }, 2000);
+            }
         };
 
         mgrSocket.onerror = () => {
-            mgrSocket.close();
+            if (mgrSocket && mgrSocket.readyState === WebSocket.OPEN) {
+                mgrSocket.close();
+            }
         };
     }
 

@@ -104,7 +104,13 @@
     <div style="display:none;">{% csrf_token %}</div>
 
     <header class="top-bar">
+        {% if orders %}
         <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-pill">← Menu</a>
+        {% else %}
+        <a href="{% url 'customer_menu' restro_slug table.slug %}?ended=1&settled=1"
+           onclick="event.preventDefault(); exitSettledSession();"
+           class="btn-pill">← Ended</a>
+        {% endif %}
         <h2>Table {{ table.number }} Bill</h2>
     </header>
 
@@ -206,7 +212,7 @@
             <div style="margin-top:4px;">Pay via UPI Intent, Credit/Debit Card, or NetBanking with automatic instant receipt verification.</div>
         </div>
 
-        <div id="upiQrBox" class="upi-box">
+        <div id="upiQrBox" class="upi-box" style="display:none;">
             <div style="font-weight:700; color:#0f172a; margin-bottom:8px;">Scan with GPay / PhonePe / Paytm</div>
             <img id="upiQrImg" src="" alt="UPI Payment QR">
             <div><span class="upi-amount-tag" id="upiPayLabel">Pay ₹{{ bill_with_gst }}</span></div>
@@ -246,7 +252,7 @@
                 🔒 Payment Locked (Awaiting Manager)
             </button>
         {% elif not orders %}
-            <div style="text-align:center; padding:14px 6px;">
+            <div id="settledBillPanel" style="text-align:center; padding:14px 6px;">
                 <div style="font-size:2.4rem;">✅</div>
                 <h3 style="color:#059669; margin:6px 0;">Bill Settled!</h3>
                 <p style="color:#475569; margin:0 0 12px;">Thank you for dining at <strong>{{ restaurant_name }}</strong>!</p>
@@ -279,15 +285,12 @@
                     <button type="button" class="btn-primary" style="flex:1; background:#0f172a;" onclick="window.print()">
                         🖨️ Print / Save PDF Bill
                     </button>
-                    <button type="button" class="btn-primary" style="flex:1; background:#059669;" onclick="downloadReceiptTxt()">
-                        ⬇️ Download Bill (.txt)
-                    </button>
                 </div>
                 {% endif %}
 
-                <a href="{% url 'customer_menu' restro_slug table.slug %}?ended=1" class="btn-primary full-width no-print" style="display:block; text-decoration:none;">
+                <button type="button" class="btn-primary full-width no-print" onclick="exitSettledSession()">
                     Back to Menu
-                </a>
+                </button>
             </div>
         {% endif %}
     </section>
@@ -301,9 +304,12 @@
     const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
+    const TABLE_NUM = "{{ table.number }}".trim();
     const TABLE_SLUG = "{{ table.slug|escapejs }}";
     const RAZORPAY_ENABLED = {% if razorpay_enabled %}true{% else %}false{% endif %};
-    const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t{{ table.number }}`;
+    const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t${TABLE_NUM}`;
+    const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
+    const ENDED_MENU_URL = `/${RESTRO_SLUG}/t/${TABLE_SLUG}/?ended=1&settled=1`;
     let currentTip = 0;
     let previewSyncTimer = null;
 
@@ -315,28 +321,33 @@
         subtotalNum: parseFloat("{{ subtotal }}") || 0
     };
 
-    function downloadReceiptTxt() {
-        const el = document.getElementById("printableReceipt");
-        if (!el) return;
-        const lines = [
-            `${RESTAURANT_NAME} - Table {{ table.number }} Official Bill`,
-            `----------------------------------------`,
-        ];
-        el.querySelectorAll(".bill-row").forEach(row => {
-            const spans = row.querySelectorAll("span");
-            if (spans.length >= 2) {
-                lines.push(`${spans[0].textContent.trim()}: ${spans[1].textContent.trim()}`);
-            }
-        });
-        lines.push(`----------------------------------------`);
-        lines.push(`Thank you for dining with us!`);
-        const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${RESTRO_SLUG}_Table_{{ table.number }}_Bill.txt`;
-        a.click();
-        URL.revokeObjectURL(url);
+    function markSessionSettledAndLockMenu() {
+        try {
+            sessionStorage.setItem(SETTLED_LOCK_KEY, "1");
+            sessionStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(`table_perk_${RESTRO_SLUG}_${TABLE_NUM}`);
+            localStorage.removeItem(`cart_${RESTRO_SLUG}_${TABLE_NUM}`);
+        } catch (e) {}
+    }
+
+    function exitSettledSession() {
+        markSessionSettledAndLockMenu();
+        window.location.replace(ENDED_MENU_URL);
+    }
+
+    if (!INITIAL_STATE.hasOrders) {
+        markSessionSettledAndLockMenu();
+        try {
+            history.pushState({ settledGuard: true }, "", window.location.href);
+            window.addEventListener("popstate", () => {
+                window.location.replace(ENDED_MENU_URL);
+            });
+            window.addEventListener("pageshow", (event) => {
+                if (event.persisted) {
+                    window.location.replace(ENDED_MENU_URL);
+                }
+            });
+        } catch (e) {}
     }
 
     function getSafeCSRFToken() {
@@ -349,11 +360,13 @@
     function savePrefs() {
         const splitVal = parseInt(document.getElementById("splitCount")?.value || "1", 10) || 1;
         const methodVal = document.getElementById("payMethod")?.value || (RAZORPAY_ENABLED ? "RAZORPAY" : "UPI");
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
-            tip: currentTip,
-            split: splitVal,
-            method: methodVal
-        }));
+        try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                tip: currentTip,
+                split: splitVal,
+                method: methodVal
+            }));
+        } catch (e) {}
     }
 
     function restorePrefs() {
@@ -396,6 +409,7 @@
             const method = document.getElementById("payMethod")?.value || "UPI";
             fetch(`/${RESTRO_SLUG}/api/t/${TABLE_SLUG}/pay/`, {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRFToken": getSafeCSRFToken(),
@@ -474,11 +488,11 @@
             if (rzpBox) rzpBox.style.display = "block";
             if (upiBox) upiBox.style.display = "none";
             if (payBtn) payBtn.textContent = `Pay ₹${grandTotal.toFixed(2)} with Razorpay`;
-        } else if (method === "UPI" && grandTotal > 0) {
+        } else if (method === "UPI" && grandTotal > 0 && RESTAURANT_UPI_ID.trim()) {
             if (rzpBox) rzpBox.style.display = "none";
             if (upiBox) upiBox.style.display = "block";
             if (payBtn) payBtn.textContent = "Submit Payment for Verification";
-            const upiUri = `upi://pay?pa=${encodeURIComponent(RESTAURANT_UPI_ID)}&pn=${encodeURIComponent(RESTAURANT_NAME)}&am=${perPerson}&cu=INR&tn=${encodeURIComponent("Table {{ table.number }} Bill")}`;
+            const upiUri = `upi://pay?pa=${encodeURIComponent(RESTAURANT_UPI_ID.trim())}&pn=${encodeURIComponent(RESTAURANT_NAME)}&am=${perPerson}&cu=INR&tn=${encodeURIComponent(`Table ${TABLE_NUM} Bill`)}`;
             document.getElementById("upiQrImg").src =
                 `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}`;
             document.getElementById("upiPayLabel").textContent =
@@ -498,6 +512,7 @@
         try {
             const createRes = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/razorpay/create/`, {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRFToken": getSafeCSRFToken(),
@@ -522,12 +537,13 @@
                 amount: orderData.amount,
                 currency: orderData.currency || "INR",
                 name: orderData.restaurant_name || RESTAURANT_NAME,
-                description: `Table {{ table.number }} Dining Bill`,
+                description: `Table ${TABLE_NUM} Dining Bill`,
                 order_id: orderData.razorpay_order_id,
                 handler: async function (response) {
                     btn.textContent = "Verifying Payment...";
                     const verifyRes = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/razorpay/verify/`, {
                         method: "POST",
+                        credentials: "same-origin",
                         headers: {
                             "Content-Type": "application/json",
                             "X-CSRFToken": getSafeCSRFToken(),
@@ -540,8 +556,7 @@
                     });
                     const verifyData = await verifyRes.json().catch(() => null);
                     if (verifyRes.ok && verifyData?.ok) {
-                        sessionStorage.removeItem(STORAGE_KEY);
-                        localStorage.removeItem(`table_perk_${RESTRO_SLUG}_{{ table.number }}`);
+                        markSessionSettledAndLockMenu();
                         window.location.reload();
                     } else {
                         alert(verifyData?.error || "Payment verification failed. Contact manager.");
@@ -589,6 +604,7 @@
         try {
             const res = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/pay/`, {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRFToken": getSafeCSRFToken(),
@@ -607,8 +623,9 @@
 
             const data = await res.json();
             if (data.ok) {
-                sessionStorage.removeItem(STORAGE_KEY);
-                localStorage.removeItem(`table_perk_${RESTRO_SLUG}_{{ table.number }}`);
+                if (data.settled) {
+                    markSessionSettledAndLockMenu();
+                }
                 window.location.reload();
             }
         } catch (err) {
@@ -621,26 +638,47 @@
     (function watchBillAndOrderUpdates() {
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         let ckSocket = null;
+        let ckReconnectTimer = null;
+
         function connect() {
+            if (ckReconnectTimer) {
+                clearTimeout(ckReconnectTimer);
+                ckReconnectTimer = null;
+            }
+            if (ckSocket && (ckSocket.readyState === WebSocket.OPEN || ckSocket.readyState === WebSocket.CONNECTING)) {
+                return;
+            }
             ckSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
             ckSocket.onmessage = (e) => {
                 try {
                     const data = JSON.parse(e.data);
-                    if (Number(data.table) === {{ table.number }}) {
+                    if (String(data.table || "").trim() === TABLE_NUM) {
                         if (
                             (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
                             data.event === "BILL_APPROVED" ||
                             data.event === "PAYMENT_CONFIRMED"
                         ) {
                             if (data.event === "PAYMENT_CONFIRMED") {
-                                sessionStorage.removeItem(STORAGE_KEY);
+                                markSessionSettledAndLockMenu();
                             }
                             window.location.reload();
                         }
                     }
                 } catch (err) {}
             };
-            ckSocket.onclose = () => setTimeout(connect, 2000);
+            ckSocket.onclose = () => {
+                if (!ckReconnectTimer) {
+                    ckReconnectTimer = setTimeout(() => {
+                        ckReconnectTimer = null;
+                        connect();
+                    }, 2000);
+                }
+            };
+            ckSocket.onerror = () => {
+                if (ckSocket && ckSocket.readyState === WebSocket.OPEN) {
+                    ckSocket.close();
+                }
+            };
         }
         connect();
         window._ckSocketRef = () => ckSocket;
@@ -648,13 +686,13 @@
 
     let isCheckingState = false;
     async function checkCheckoutStateChange() {
-        if (isCheckingState || !INITIAL_STATE.hasOrders || INITIAL_STATE.canPay) return;
+        if (isCheckingState || !INITIAL_STATE.hasOrders) return;
         const activeTag = document.activeElement?.tagName;
         if (activeTag === "INPUT" || activeTag === "SELECT") return;
 
         isCheckingState = true;
         try {
-            const res = await fetch(window.location.href, { cache: "no-store" });
+            const res = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin" });
             if (!res.ok) return;
             const html = await res.text();
             const doc = new DOMParser().parseFromString(html, "text/html");
@@ -670,6 +708,9 @@
                 freshPending !== INITIAL_STATE.isPaymentPending ||
                 Math.abs(freshSubNum - INITIAL_STATE.subtotalNum) > 0.009
             ) {
+                if (freshSettled) {
+                    markSessionSettledAndLockMenu();
+                }
                 window.location.reload();
             }
         } catch (err) {

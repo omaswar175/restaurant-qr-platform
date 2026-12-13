@@ -474,6 +474,25 @@
         line-height: 1.25;
         margin: 8px 0;
     }
+
+    #sessionEndedScreen {
+        display: none;
+        min-height: 75vh;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px 16px;
+    }
+    .session-ended-card {
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 28px 22px;
+        max-width: 420px;
+        width: 100%;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+    }
 </style>
 
 <!-- FULL-SCREEN 3D ROTATING PLATTER INTRO -->
@@ -506,8 +525,23 @@
     </div>
 </section>
 
+<!-- POST-PAYMENT SESSION ENDED VIEW -->
+<div id="sessionEndedScreen">
+    <div class="session-ended-card">
+        <div style="font-size:2.6rem;">✅</div>
+        <h2 style="margin:8px 0 6px; color:#059669;">Table Session Completed</h2>
+        <p style="color:#475569; margin:0 0 18px; font-size:0.92rem;">
+            Your bill at <strong>{{ restaurant_name }}</strong> (Table {{ table.number }}) has been settled. Scan the table QR code again to start a new dining session.
+        </p>
+        <a href="{% url 'customer_checkout' restro_slug table.slug %}"
+           style="display:inline-block; background:#0f172a; color:#ffffff; text-decoration:none; padding:10px 18px; border-radius:999px; font-weight:700; font-size:0.88rem;">
+            View Receipt
+        </a>
+    </div>
+</div>
+
 <!-- MAIN ORDERING MENU -->
-<div class="app-shell" data-restro-slug="{{ restro_slug }}" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
+<div class="app-shell" id="mainMenuShell" data-restro-slug="{{ restro_slug }}" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
     <header class="top-bar">
         <div>
             <span class="avega-brand-pill">{{ brand_name }}</span>
@@ -515,10 +549,10 @@
             <span class="badge">Table {{ table.number }} • {{ brand_name }} Dining</span>
         </div>
         <div class="header-actions">
-            <button class="btn-pill" onclick="document.getElementById('wifiModal').showModal()">📶 Wi-Fi</button>
-            <button class="btn-pill alert-btn" onclick="document.getElementById('waiterModal').showModal()">🔔 Service</button>
-            <button class="btn-pill" style="background:#f59e0b; color:#111; font-weight:800;" onclick="openGameLounge()">🎮 Games</button>
-            <button class="btn-pill" onclick="reopenShowcase()">✨ 3D</button>
+            <button type="button" class="btn-pill" onclick="document.getElementById('wifiModal').showModal()">📶 Wi-Fi</button>
+            <button type="button" class="btn-pill alert-btn" onclick="document.getElementById('waiterModal').showModal()">🔔 Service</button>
+            <button type="button" class="btn-pill" style="background:#f59e0b; color:#111; font-weight:800;" onclick="openGameLounge()">🎮 Games</button>
+            <button type="button" class="btn-pill" onclick="reopenShowcase()">✨ 3D</button>
         </div>
     </header>
 
@@ -567,13 +601,13 @@
     </div>
 
     <nav class="category-tabs">
-        <button class="tab active" onclick="filterMenu('ALL', this)">All</button>
-        <button class="tab non-veg-tab" onclick="filterMenu('NON_VEG', this)">🔴 Non-Veg</button>
-        <button class="tab" onclick="filterMenu('STARTERS', this)">Starters</button>
-        <button class="tab" onclick="filterMenu('MAINS', this)">Mains</button>
-        <button class="tab" onclick="filterMenu('BREADS', this)">Breads & Rice</button>
-        <button class="tab" onclick="filterMenu('BEVERAGES', this)">Beverages</button>
-        <button class="tab" onclick="filterMenu('DESSERTS', this)">Desserts</button>
+        <button type="button" class="tab active" onclick="filterMenu('ALL', this)">All</button>
+        <button type="button" class="tab non-veg-tab" onclick="filterMenu('NON_VEG', this)">🔴 Non-Veg</button>
+        <button type="button" class="tab" onclick="filterMenu('STARTERS', this)">Starters</button>
+        <button type="button" class="tab" onclick="filterMenu('MAINS', this)">Mains</button>
+        <button type="button" class="tab" onclick="filterMenu('BREADS', this)">Breads & Rice</button>
+        <button type="button" class="tab" onclick="filterMenu('BEVERAGES', this)">Beverages</button>
+        <button type="button" class="tab" onclick="filterMenu('DESSERTS', this)">Desserts</button>
     </nav>
 
     <main class="menu-list">
@@ -617,7 +651,7 @@
                     <option value="Medium" selected>Medium</option>
                     <option value="Spicy">Spicy 🔥</option>
                 </select>
-                <button class="btn-add" onclick="addDishWithExtras({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }})">+ Add</button>
+                <button type="button" class="btn-add" onclick="addDishWithExtras({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }})">+ Add</button>
             </div>
         </article>
         {% empty %}
@@ -630,7 +664,7 @@
             <span id="cartCount">0 items</span>
             <strong id="cartTotal">₹0</strong>
         </div>
-        <button class="btn-primary" onclick="placeOrder('{{ table.slug }}')">Place Order →</button>
+        <button type="button" class="btn-primary" onclick="placeOrder('{{ table.slug }}')">Place Order →</button>
     </div>
 </div>
 
@@ -740,18 +774,18 @@
     <h3>Free Guest Wi-Fi</h3>
     <p>Network: <strong>{{ table.wifi_ssid }}</strong></p>
     <p>Password: <code>{{ table.wifi_password }}</code></p>
-    <button class="btn-primary" onclick="this.closest('dialog').close()">Close</button>
+    <button type="button" class="btn-primary" onclick="this.closest('dialog').close()">Close</button>
 </dialog>
 
 <dialog id="waiterModal" class="modal">
     <h3>Quick Table Assistance</h3>
     <div class="quick-grid">
-        <button onclick="sendAlert('{{ table.slug }}', 'WATER')">💧 Water Refill</button>
-        <button onclick="sendAlert('{{ table.slug }}', 'NAPKINS')">🧻 Napkins</button>
-        <button onclick="sendAlert('{{ table.slug }}', 'WAITER')">🙋 Call Waiter</button>
-        <button onclick="sendAlert('{{ table.slug }}', 'BILL')">🧾 Request Bill</button>
+        <button type="button" onclick="sendAlert('{{ table.slug }}', 'WATER')">💧 Water Refill</button>
+        <button type="button" onclick="sendAlert('{{ table.slug }}', 'NAPKINS')">🧻 Napkins</button>
+        <button type="button" onclick="sendAlert('{{ table.slug }}', 'WAITER')">🙋 Call Waiter</button>
+        <button type="button" onclick="sendAlert('{{ table.slug }}', 'BILL')">🧾 Request Bill</button>
     </div>
-    <button class="btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+    <button type="button" class="btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
 </dialog>
 {% endblock %}
 
@@ -762,8 +796,44 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const BRAND_NAME = "{{ brand_name|escapejs }}";
 const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
+const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
+
+function isPostPaymentEndedSession() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("ended") === "1" || params.get("settled") === "1") {
+        try { sessionStorage.setItem(SETTLED_LOCK_KEY, "1"); } catch (e) {}
+        return true;
+    }
+    try {
+        return sessionStorage.getItem(SETTLED_LOCK_KEY) === "1";
+    } catch (e) {
+        return false;
+    }
+}
+
+function applyEndedSessionVisibility() {
+    if (!isPostPaymentEndedSession()) return;
+    const hero = document.getElementById("heroShowcase");
+    const menuShell = document.getElementById("mainMenuShell");
+    const endedScreen = document.getElementById("sessionEndedScreen");
+    if (hero) hero.style.display = "none";
+    if (menuShell) menuShell.style.display = "none";
+    if (endedScreen) endedScreen.style.display = "flex";
+}
+
+(function enforcePostPaymentSessionLock() {
+    if (!isPostPaymentEndedSession()) return;
+    try {
+        localStorage.removeItem(`cart_${RESTRO_SLUG}_${TABLE_NUM}`);
+        localStorage.removeItem(`table_perk_${RESTRO_SLUG}_${TABLE_NUM}`);
+    } catch (e) {}
+
+    applyEndedSessionVisibility();
+    window.addEventListener("DOMContentLoaded", applyEndedSessionVisibility);
+})();
 
 window.addDishWithExtras = function (itemId, name, basePrice) {
+    if (isPostPaymentEndedSession()) return;
     const selectedCustomizations = [];
     document.querySelectorAll(`.addon-cb-${itemId}:checked`).forEach(cb => {
         selectedCustomizations.push({
@@ -801,6 +871,8 @@ window.filterMenu = function (category, btn) {
 };
 
 (function initPlatterShowcase() {
+    if (isPostPaymentEndedSession()) return;
+
     const categoryImages = {
         STARTERS: "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80",
         MAINS: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80",
@@ -945,6 +1017,7 @@ window.filterMenu = function (category, btn) {
     };
 
     window.reopenShowcase = function () {
+        if (isPostPaymentEndedSession()) return;
         showcaseEl.classList.remove("dismissed");
     };
 })();
@@ -966,6 +1039,7 @@ function toggleLoungeLang() {
 }
 
 function openGameLounge() {
+    if (isPostPaymentEndedSession()) return;
     renderTTT();
     renderTriviaQuestion();
     nextCharadesCard(false);
@@ -1263,7 +1337,7 @@ function applyOrderStatusInstant(data) {
     return false;
 }
 
-if (new URLSearchParams(window.location.search).get("play") === "1") {
+if (new URLSearchParams(window.location.search).get("play") === "1" && !isPostPaymentEndedSession()) {
     window.addEventListener("DOMContentLoaded", () => {
         enterFullMenu();
         openGameLounge();
@@ -1272,10 +1346,10 @@ if (new URLSearchParams(window.location.search).get("play") === "1") {
 
 let isTrackerSyncing = false;
 async function syncCustomerOrderTracker() {
-    if (isTrackerSyncing) return;
+    if (isTrackerSyncing || isPostPaymentEndedSession()) return;
     isTrackerSyncing = true;
     try {
-        const res = await fetch(window.location.href, { cache: "no-store" });
+        const res = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin" });
         if (!res.ok) return;
         const html = await res.text();
         const doc = new DOMParser().parseFromString(html, "text/html");
@@ -1294,7 +1368,8 @@ async function syncCustomerOrderTracker() {
             if (doc.getElementById("stepPlating")?.classList.contains("done")) {
                 const modal = document.getElementById("gameModal");
                 if (modal && modal.open) {
-                    document.getElementById("foodArrivalBanner").style.display = "block";
+                    const banner = document.getElementById("foodArrivalBanner");
+                    if (banner) banner.style.display = "block";
                 }
             }
         }
@@ -1303,22 +1378,19 @@ async function syncCustomerOrderTracker() {
     }
 }
 
-setInterval(() => {
-    if (!custSocket || custSocket.readyState !== WebSocket.OPEN) {
-        syncCustomerOrderTracker();
-    }
-}, 5000);
-
-document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-        syncCustomerOrderTracker();
-    }
-});
-
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
 let custSocket = null;
+let custReconnectTimer = null;
 
 function connectCustomerWebSocket() {
+    if (custReconnectTimer) {
+        clearTimeout(custReconnectTimer);
+        custReconnectTimer = null;
+    }
+    if (custSocket && (custSocket.readyState === WebSocket.OPEN || custSocket.readyState === WebSocket.CONNECTING)) {
+        return;
+    }
+
     custSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
 
     custSocket.onmessage = (e) => {
@@ -1331,27 +1403,47 @@ function connectCustomerWebSocket() {
         const incomingTable = String(data.table || "").trim();
         if (incomingTable !== TABLE_NUM) return;
 
-        if (data.event === "ORDER_STATUS") {
+        if (data.event === "NEW_ORDER") {
+            const banner = document.getElementById("foodArrivalBanner");
+            if (banner) banner.style.display = "none";
+            syncCustomerOrderTracker();
+        } else if (data.event === "ORDER_STATUS") {
             applyOrderStatusInstant(data);
             syncCustomerOrderTracker();
-        } else if (data.event === "NEW_ORDER" || data.event === "ORDER_DELETED" || data.event === "BILL_UPDATED") {
+        } else if (data.event === "ORDER_DELETED" || data.event === "BILL_UPDATED") {
             syncCustomerOrderTracker();
         }
     };
 
     custSocket.onclose = () => {
-        setTimeout(connectCustomerWebSocket, 2000);
+        if (!custReconnectTimer) {
+            custReconnectTimer = setTimeout(() => {
+                custReconnectTimer = null;
+                connectCustomerWebSocket();
+            }, 2000);
+        }
     };
 
     custSocket.onerror = () => {
-        custSocket.close();
+        if (custSocket && custSocket.readyState === WebSocket.OPEN) {
+            custSocket.close();
+        }
     };
 }
 connectCustomerWebSocket();
 
+setInterval(() => {
+    if (!custSocket || custSocket.readyState !== WebSocket.OPEN) {
+        syncCustomerOrderTracker();
+    }
+}, 5000);
+
 document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && (!custSocket || custSocket.readyState !== WebSocket.OPEN)) {
-        connectCustomerWebSocket();
+    if (document.visibilityState === "visible") {
+        if (!custSocket || custSocket.readyState !== WebSocket.OPEN) {
+            connectCustomerWebSocket();
+        }
+        syncCustomerOrderTracker();
     }
 });
 </script>
