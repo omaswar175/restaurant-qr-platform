@@ -104,13 +104,7 @@
     <div style="display:none;">{% csrf_token %}</div>
 
     <header class="top-bar">
-        {% if orders %}
         <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-pill">← Menu</a>
-        {% else %}
-        <a href="{% url 'customer_menu' restro_slug table.slug %}?ended=1&settled=1"
-           onclick="event.preventDefault(); exitSettledSession();"
-           class="btn-pill">← Ended</a>
-        {% endif %}
         <h2>Table {{ table.number }} Bill</h2>
     </header>
 
@@ -288,9 +282,9 @@
                 </div>
                 {% endif %}
 
-                <button type="button" class="btn-primary full-width no-print" onclick="exitSettledSession()">
+                <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-primary full-width no-print" style="display:inline-block; text-decoration:none; box-sizing:border-box;">
                     Back to Menu
-                </button>
+                </a>
             </div>
         {% endif %}
     </section>
@@ -308,8 +302,6 @@
     const TABLE_SLUG = "{{ table.slug|escapejs }}";
     const RAZORPAY_ENABLED = {% if razorpay_enabled %}true{% else %}false{% endif %};
     const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t${TABLE_NUM}`;
-    const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
-    const ENDED_MENU_URL = `/${RESTRO_SLUG}/t/${TABLE_SLUG}/?ended=1&settled=1`;
     let currentTip = 0;
     let previewSyncTimer = null;
 
@@ -320,35 +312,6 @@
         hasOrders: {% if orders %}true{% else %}false{% endif %},
         subtotalNum: parseFloat("{{ subtotal }}") || 0
     };
-
-    function markSessionSettledAndLockMenu() {
-        try {
-            sessionStorage.setItem(SETTLED_LOCK_KEY, "1");
-            sessionStorage.removeItem(STORAGE_KEY);
-            localStorage.removeItem(`table_perk_${RESTRO_SLUG}_${TABLE_NUM}`);
-            localStorage.removeItem(`cart_${RESTRO_SLUG}_${TABLE_NUM}`);
-        } catch (e) {}
-    }
-
-    function exitSettledSession() {
-        markSessionSettledAndLockMenu();
-        window.location.replace(ENDED_MENU_URL);
-    }
-
-    if (!INITIAL_STATE.hasOrders) {
-        markSessionSettledAndLockMenu();
-        try {
-            history.pushState({ settledGuard: true }, "", window.location.href);
-            window.addEventListener("popstate", () => {
-                window.location.replace(ENDED_MENU_URL);
-            });
-            window.addEventListener("pageshow", (event) => {
-                if (event.persisted) {
-                    window.location.replace(ENDED_MENU_URL);
-                }
-            });
-        } catch (e) {}
-    }
 
     function getSafeCSRFToken() {
         const input = document.querySelector("[name=csrfmiddlewaretoken]");
@@ -556,7 +519,6 @@
                     });
                     const verifyData = await verifyRes.json().catch(() => null);
                     if (verifyRes.ok && verifyData?.ok) {
-                        markSessionSettledAndLockMenu();
                         window.location.reload();
                     } else {
                         alert(verifyData?.error || "Payment verification failed. Contact manager.");
@@ -623,9 +585,6 @@
 
             const data = await res.json();
             if (data.ok) {
-                if (data.settled) {
-                    markSessionSettledAndLockMenu();
-                }
                 window.location.reload();
             }
         } catch (err) {
@@ -658,9 +617,6 @@
                             data.event === "BILL_APPROVED" ||
                             data.event === "PAYMENT_CONFIRMED"
                         ) {
-                            if (data.event === "PAYMENT_CONFIRMED") {
-                                markSessionSettledAndLockMenu();
-                            }
                             window.location.reload();
                         }
                     }
@@ -708,9 +664,6 @@
                 freshPending !== INITIAL_STATE.isPaymentPending ||
                 Math.abs(freshSubNum - INITIAL_STATE.subtotalNum) > 0.009
             ) {
-                if (freshSettled) {
-                    markSessionSettledAndLockMenu();
-                }
                 window.location.reload();
             }
         } catch (err) {

@@ -474,25 +474,6 @@
         line-height: 1.25;
         margin: 8px 0;
     }
-
-    #sessionEndedScreen {
-        display: none;
-        min-height: 75vh;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding: 24px 16px;
-    }
-    .session-ended-card {
-        background: #ffffff;
-        color: #0f172a;
-        border: 1px solid #e2e8f0;
-        border-radius: 20px;
-        padding: 28px 22px;
-        max-width: 420px;
-        width: 100%;
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
-    }
 </style>
 
 <!-- FULL-SCREEN 3D ROTATING PLATTER INTRO -->
@@ -524,21 +505,6 @@
         <div class="orbit-dots" id="orbitDots"></div>
     </div>
 </section>
-
-<!-- POST-PAYMENT SESSION ENDED VIEW -->
-<div id="sessionEndedScreen">
-    <div class="session-ended-card">
-        <div style="font-size:2.6rem;">✅</div>
-        <h2 style="margin:8px 0 6px; color:#059669;">Table Session Completed</h2>
-        <p style="color:#475569; margin:0 0 18px; font-size:0.92rem;">
-            Your bill at <strong>{{ restaurant_name }}</strong> (Table {{ table.number }}) has been settled. Scan the table QR code again to start a new dining session.
-        </p>
-        <a href="{% url 'customer_checkout' restro_slug table.slug %}"
-           style="display:inline-block; background:#0f172a; color:#ffffff; text-decoration:none; padding:10px 18px; border-radius:999px; font-weight:700; font-size:0.88rem;">
-            View Receipt
-        </a>
-    </div>
-</div>
 
 <!-- MAIN ORDERING MENU -->
 <div class="app-shell" id="mainMenuShell" data-restro-slug="{{ restro_slug }}" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
@@ -796,44 +762,8 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const BRAND_NAME = "{{ brand_name|escapejs }}";
 const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
-const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
-
-function isPostPaymentEndedSession() {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("ended") === "1" || params.get("settled") === "1") {
-        try { sessionStorage.setItem(SETTLED_LOCK_KEY, "1"); } catch (e) {}
-        return true;
-    }
-    try {
-        return sessionStorage.getItem(SETTLED_LOCK_KEY) === "1";
-    } catch (e) {
-        return false;
-    }
-}
-
-function applyEndedSessionVisibility() {
-    if (!isPostPaymentEndedSession()) return;
-    const hero = document.getElementById("heroShowcase");
-    const menuShell = document.getElementById("mainMenuShell");
-    const endedScreen = document.getElementById("sessionEndedScreen");
-    if (hero) hero.style.display = "none";
-    if (menuShell) menuShell.style.display = "none";
-    if (endedScreen) endedScreen.style.display = "flex";
-}
-
-(function enforcePostPaymentSessionLock() {
-    if (!isPostPaymentEndedSession()) return;
-    try {
-        localStorage.removeItem(`cart_${RESTRO_SLUG}_${TABLE_NUM}`);
-        localStorage.removeItem(`table_perk_${RESTRO_SLUG}_${TABLE_NUM}`);
-    } catch (e) {}
-
-    applyEndedSessionVisibility();
-    window.addEventListener("DOMContentLoaded", applyEndedSessionVisibility);
-})();
 
 window.addDishWithExtras = function (itemId, name, basePrice) {
-    if (isPostPaymentEndedSession()) return;
     const selectedCustomizations = [];
     document.querySelectorAll(`.addon-cb-${itemId}:checked`).forEach(cb => {
         selectedCustomizations.push({
@@ -871,8 +801,6 @@ window.filterMenu = function (category, btn) {
 };
 
 (function initPlatterShowcase() {
-    if (isPostPaymentEndedSession()) return;
-
     const categoryImages = {
         STARTERS: "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80",
         MAINS: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80",
@@ -1017,7 +945,6 @@ window.filterMenu = function (category, btn) {
     };
 
     window.reopenShowcase = function () {
-        if (isPostPaymentEndedSession()) return;
         showcaseEl.classList.remove("dismissed");
     };
 })();
@@ -1039,7 +966,6 @@ function toggleLoungeLang() {
 }
 
 function openGameLounge() {
-    if (isPostPaymentEndedSession()) return;
     renderTTT();
     renderTriviaQuestion();
     nextCharadesCard(false);
@@ -1337,7 +1263,7 @@ function applyOrderStatusInstant(data) {
     return false;
 }
 
-if (new URLSearchParams(window.location.search).get("play") === "1" && !isPostPaymentEndedSession()) {
+if (new URLSearchParams(window.location.search).get("play") === "1") {
     window.addEventListener("DOMContentLoaded", () => {
         enterFullMenu();
         openGameLounge();
@@ -1346,7 +1272,7 @@ if (new URLSearchParams(window.location.search).get("play") === "1" && !isPostPa
 
 let isTrackerSyncing = false;
 async function syncCustomerOrderTracker() {
-    if (isTrackerSyncing || isPostPaymentEndedSession()) return;
+    if (isTrackerSyncing) return;
     isTrackerSyncing = true;
     try {
         const res = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin" });
