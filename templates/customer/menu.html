@@ -828,31 +828,41 @@
 <script>
 window.UPSELL_CATALOG = {{ upsell_catalog_json|safe }};
 </script>
-<script src="{% static 'js/cart.js' %}?v=7"></script>
+<script src="{% static 'js/cart.js' %}?v=9"></script>
 <script>
 const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const BRAND_NAME = "{{ brand_name|escapejs }}";
 const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
 const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
+let hasActiveTableOrders = {% if active_orders %}true{% else %}false{% endif %};
 
-function applySettledSessionState() {
+function applySettledSessionState(forceHasActive = null) {
+    if (typeof forceHasActive === "boolean") {
+        hasActiveTableOrders = forceHasActive;
+    }
+
     let locked = false;
     try {
-        locked = sessionStorage.getItem(SETTLED_LOCK_KEY) === "1";
+        if (hasActiveTableOrders) {
+            sessionStorage.removeItem(SETTLED_LOCK_KEY);
+            locked = false;
+        } else {
+            locked = sessionStorage.getItem(SETTLED_LOCK_KEY) === "1";
+        }
     } catch (e) {}
+
     window.__SESSION_SETTLED__ = locked;
     const notice = document.getElementById("settledSessionNotice");
     if (notice) notice.style.display = locked ? "block" : "none";
-    if (locked) {
-        document.querySelectorAll(".btn-add, #heroQuickAddBtn, #cartBar .btn-primary, .btn-combo-add").forEach(btn => {
-            btn.disabled = true;
-            btn.style.opacity = "0.5";
-            btn.style.cursor = "not-allowed";
-        });
-    }
+
+    document.querySelectorAll(".btn-add, #heroQuickAddBtn, #cartBar .btn-primary, .btn-combo-add").forEach(btn => {
+        btn.disabled = locked;
+        btn.style.opacity = locked ? "0.5" : "";
+        btn.style.cursor = locked ? "not-allowed" : "";
+    });
 }
-document.addEventListener("DOMContentLoaded", applySettledSessionState);
+document.addEventListener("DOMContentLoaded", () => applySettledSessionState());
 
 window.addComboFromButton = function (btn) {
     if (!btn) return;
@@ -1424,6 +1434,9 @@ async function syncCustomerOrderTracker() {
 
         const freshSlot = doc.getElementById("liveTrackerSlot");
         const currentSlot = document.getElementById("liveTrackerSlot");
+        const freshHasOrders = Boolean(freshSlot && freshSlot.querySelector("#liveTracker"));
+        applySettledSessionState(freshHasOrders);
+
         if (freshSlot && currentSlot && freshSlot.innerHTML !== currentSlot.innerHTML) {
             currentSlot.innerHTML = freshSlot.innerHTML;
             tickCustomerCountdowns();
@@ -1472,6 +1485,7 @@ function connectCustomerWebSocket() {
         if (incomingTable !== TABLE_NUM) return;
 
         if (data.event === "NEW_ORDER") {
+            applySettledSessionState(true);
             const banner = document.getElementById("foodArrivalBanner");
             if (banner) banner.style.display = "none";
             syncCustomerOrderTracker();
