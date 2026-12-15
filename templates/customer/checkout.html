@@ -369,7 +369,7 @@
 
 {% block extra_js %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script src="{% static 'js/cart.js' %}?v=8"></script>
+<script src="{% static 'js/cart.js' %}?v=9"></script>
 <script>
     const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
@@ -390,7 +390,8 @@
         isPaymentPending: {% if is_payment_pending %}true{% else %}false{% endif %},
         hasUnserved: {% if has_unserved %}true{% else %}false{% endif %},
         hasOrders: {% if orders %}true{% else %}false{% endif %},
-        subtotalNum: parseFloat("{{ subtotal }}") || 0
+        subtotalNum: parseFloat("{{ subtotal }}") || 0,
+        billWithGstNum: parseFloat("{{ bill_with_gst }}") || 0
     };
 
     function lockSettledTableSession() {
@@ -454,6 +455,11 @@
         } catch (e) {}
     }
 
+    function formatTipBtnLabel(val, isActive) {
+        if (val === 0) return isActive ? "✓ No Tip" : "No Tip";
+        return isActive ? `✓ ₹${val}` : `₹${val}`;
+    }
+
     function restorePrefs() {
         try {
             const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
@@ -465,21 +471,17 @@
             if (saved.method && methodSelect && Array.from(methodSelect.options).some(o => o.value === saved.method)) {
                 methodSelect.value = saved.method;
             }
-            if (typeof saved.tip === "number" && saved.tip > 0) {
+            if (typeof saved.tip === "number" && saved.tip >= 0) {
                 currentTip = saved.tip;
                 let matchedBtn = false;
                 document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
                     const val = parseInt(b.dataset.tip, 10);
-                    if (val === saved.tip) {
-                        b.classList.add("active");
-                        b.textContent = `✓ ₹${val}`;
-                        matchedBtn = true;
-                    } else {
-                        b.classList.remove("active");
-                        b.textContent = val === 0 ? "No Tip" : `₹${val}`;
-                    }
+                    const isMatch = val === saved.tip;
+                    b.classList.toggle("active", isMatch);
+                    b.textContent = formatTipBtnLabel(val, isMatch);
+                    if (isMatch) matchedBtn = true;
                 });
-                if (!matchedBtn && document.getElementById("customTipInput")) {
+                if (!matchedBtn && saved.tip > 0 && document.getElementById("customTipInput")) {
                     document.getElementById("customTipInput").value = saved.tip;
                 }
             }
@@ -523,11 +525,10 @@
         if (customInput) customInput.value = "";
         document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
             const val = parseInt(b.dataset.tip, 10);
-            b.classList.remove("active");
-            b.textContent = val === 0 ? "No Tip" : `₹${val}`;
+            const active = b === btn;
+            b.classList.toggle("active", active);
+            b.textContent = formatTipBtnLabel(val, active);
         });
-        btn.classList.add("active");
-        btn.textContent = amount === 0 ? "✓ No Tip" : `✓ ₹${amount}`;
         updateCheckoutUI(true);
     }
 
@@ -536,8 +537,9 @@
         currentTip = parsed;
         document.querySelectorAll("#tipButtons .tip-btn").forEach(b => {
             const val = parseInt(b.dataset.tip, 10);
-            b.classList.remove("active");
-            b.textContent = val === 0 ? "No Tip" : `₹${val}`;
+            const active = parsed === 0 && val === 0;
+            b.classList.toggle("active", active);
+            b.textContent = formatTipBtnLabel(val, active);
         });
         updateCheckoutUI(true);
     }
@@ -758,6 +760,7 @@
                             window.location.reload();
                         } else if (
                             data.event === "BILL_APPROVED" ||
+                            data.event === "BILL_UPDATED" ||
                             (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED"))
                         ) {
                             checkCheckoutStateChange(true);
@@ -798,6 +801,7 @@
             const doc = new DOMParser().parseFromString(html, "text/html");
 
             const freshSubNum = parseFloat(doc.getElementById("baseSubtotal")?.dataset.amount || "0") || 0;
+            const freshBillGstNum = parseFloat(doc.getElementById("billWithGstDisplay")?.dataset.billGst || "0") || 0;
             const freshBtn = doc.getElementById("confirmPayBtn");
             const freshCanPay = !!(freshBtn && !freshBtn.disabled);
             const freshPending = html.includes("Awaiting Cashier Confirmation...");
@@ -811,14 +815,17 @@
                 return;
             }
 
+            const totalsChanged =
+                Math.abs(freshSubNum - INITIAL_STATE.subtotalNum) > 0.009 ||
+                Math.abs(freshBillGstNum - INITIAL_STATE.billWithGstNum) > 0.009;
+
             if (
                 freshCanPay !== INITIAL_STATE.canPay ||
                 freshPending !== INITIAL_STATE.isPaymentPending ||
-                Math.abs(freshSubNum - INITIAL_STATE.subtotalNum) > 0.009
+                totalsChanged
             ) {
-                if (freshCanPay && !INITIAL_STATE.canPay && !freshPending && !isTypingAmount) {
-                    const billWithGst = parseFloat(document.getElementById("billWithGstDisplay")?.dataset.billGst || "0") || 0;
-                    unlockPaymentButtonInDOM(billWithGst + currentTip);
+                if (freshCanPay && !INITIAL_STATE.canPay && !freshPending && !totalsChanged && !isTypingAmount) {
+                    unlockPaymentButtonInDOM(freshBillGstNum + currentTip);
                     updateCheckoutUI(false);
                     return;
                 }
