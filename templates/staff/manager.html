@@ -757,7 +757,7 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     }
     bindBillsFocusHandlers();
 
-    function applyFreshDocument(html) {
+    function applyFreshDocument(html, forceBillsRefresh = false) {
         const doc = new DOMParser().parseFromString(html, "text/html");
 
         const freshToast = doc.getElementById("mgrToastSlot");
@@ -774,7 +774,7 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 
         const freshBills = doc.getElementById("liveBillsMonitor");
         const currentBills = document.getElementById("liveBillsMonitor");
-        if (freshBills && currentBills && freshBills.innerHTML !== currentBills.innerHTML) {
+        if (freshBills && currentBills && (forceBillsRefresh || freshBills.innerHTML !== currentBills.innerHTML)) {
             currentBills.innerHTML = freshBills.innerHTML;
             isPointerInBills = false;
             bindBillsFocusHandlers();
@@ -797,6 +797,8 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
         }
 
         const submitBtn = form.querySelector("button[type='submit'], input[type='submit']");
+        const actionVal = form.querySelector("input[name='action']")?.value || "";
+        const forceBills = actionVal === "approve_table_bill" || actionVal === "confirm_table_payment";
 
         if (form.classList.contains("js-ajax-form")) {
             e.preventDefault();
@@ -817,7 +819,8 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                 });
                 if (res.ok) {
                     const html = await res.text();
-                    applyFreshDocument(html);
+                    isFormSubmitting = false;
+                    applyFreshDocument(html, forceBills);
                 } else if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.style.opacity = "";

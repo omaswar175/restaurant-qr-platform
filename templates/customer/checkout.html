@@ -98,6 +98,30 @@
         color: #1e293b;
         font-size: 0.86rem;
     }
+    .pay-lock-banner {
+        padding: 12px;
+        border-radius: 10px;
+        font-size: 0.88rem;
+        font-weight: 600;
+        text-align: center;
+        margin-bottom: 10px;
+    }
+    .pay-lock-banner.kitchen {
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+        color: #92400e;
+    }
+    .pay-lock-banner.manager {
+        background: #eff6ff;
+        border: 1px solid #3b82f6;
+        color: #1e40af;
+    }
+    .locked-pay-btn {
+        background: #94a3b8 !important;
+        color: #ffffff !important;
+        cursor: not-allowed !important;
+        opacity: 0.75;
+    }
     @media print {
         .top-bar, #paymentSection .btn-primary, .no-print, .feedback-box {
             display: none !important;
@@ -230,40 +254,42 @@
             <div><span class="upi-amount-tag" id="upiPayLabel">Pay ₹{{ bill_with_gst }}</span></div>
             <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">{{ restaurant_name }} • Table {{ table.number }}</div>
         </div>
-        {% endif %}
 
-        {% if is_payment_pending %}
-            <div style="background:#fef3c7; border:2px solid #f59e0b; color:#92400e; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:700; text-align:center; margin-bottom:10px;">
-                ⏳ Payment of <strong>₹{{ grand_total }}</strong> via <strong>{{ pending_method }}</strong> submitted!
-                <div style="font-weight:500; font-size:0.82rem; margin-top:4px;">
-                    Waiting for cashier/manager to verify receipt. This screen updates automatically.
+        <div id="payActionSlot">
+            {% if is_payment_pending %}
+                <div style="background:#fef3c7; border:2px solid #f59e0b; color:#92400e; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:700; text-align:center; margin-bottom:10px;">
+                    ⏳ Payment of <strong>₹{{ grand_total }}</strong> via <strong>{{ pending_method }}</strong> submitted!
+                    <div style="font-weight:500; font-size:0.82rem; margin-top:4px;">
+                        Waiting for cashier/manager to verify receipt. This screen updates automatically.
+                    </div>
                 </div>
-            </div>
-            <button type="button" class="btn-primary full-width" disabled style="background:#d97706; color:#fff; cursor:not-allowed; opacity:0.9;">
-                ⏳ Awaiting Cashier Confirmation...
-            </button>
-        {% elif can_pay %}
-            <button type="button" id="confirmPayBtn" class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">
-                {% if razorpay_enabled %}Pay Now with Razorpay{% else %}Submit Payment for Verification{% endif %}
-            </button>
-        {% elif has_unserved %}
-            <div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
-                ⏳ Your food is still in the kitchen. <strong>Payment</strong> will unlock once served and finalized by the manager.
-            </div>
-            <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
-                🔒 Payment Locked (Waiting for Kitchen & Manager)
-            </button>
-        {% elif orders and not is_bill_approved %}
-            <div style="background:#eff6ff; border:1px solid #3b82f6; color:#1e40af; padding:12px; border-radius:10px; font-size:0.88rem; font-weight:600; text-align:center; margin-bottom:10px;">
-                🧾 Your bill is being finalized by the manager. <strong>Payment</strong> will unlock automatically once opened.
-            </div>
-            <button type="button" class="btn-primary full-width" onclick="sendAlert('{{ table.slug }}', 'BILL')" style="background:#2563eb; margin-bottom:8px;">
-                🔔 Notify Manager to Open Bill
-            </button>
-            <button type="button" class="btn-primary full-width" disabled style="background:#94a3b8; cursor:not-allowed; opacity:0.75;">
-                🔒 Payment Locked (Awaiting Manager)
-            </button>
-        {% elif not orders %}
+                <button type="button" class="btn-primary full-width" disabled style="background:#d97706; color:#fff; cursor:not-allowed; opacity:0.9;">
+                    ⏳ Awaiting Cashier Confirmation...
+                </button>
+            {% elif can_pay %}
+                <button type="button" id="confirmPayBtn" class="btn-primary full-width" onclick="completePayment('{{ table.slug }}')">
+                    {% if razorpay_enabled %}Pay Now with Razorpay{% else %}Submit Payment for Verification{% endif %}
+                </button>
+            {% elif has_unserved %}
+                <div id="payLockBanner" class="pay-lock-banner kitchen">
+                    ⏳ Your food is still in the kitchen. <strong>Payment</strong> will unlock once served and finalized by the manager.
+                </div>
+                <button type="button" id="confirmPayBtn" class="btn-primary full-width locked-pay-btn" disabled aria-disabled="true">
+                    🔒 Payment Locked (Waiting for Kitchen &amp; Manager)
+                </button>
+            {% elif not is_bill_approved %}
+                <div id="payLockBanner" class="pay-lock-banner manager">
+                    🧾 Your food is served; waiting for the manager to open your bill. <strong>Payment</strong> will unlock automatically once approved.
+                </div>
+                <button type="button" id="notifyManagerBtn" class="btn-primary full-width" onclick="sendAlert('{{ table.slug }}', 'BILL')" style="background:#2563eb; margin-bottom:8px;">
+                    🔔 Notify Manager to Open Bill
+                </button>
+                <button type="button" id="confirmPayBtn" class="btn-primary full-width locked-pay-btn" disabled aria-disabled="true">
+                    🔒 Payment Locked (Awaiting Manager Bill Approval)
+                </button>
+            {% endif %}
+        </div>
+        {% else %}
             <div id="settledBillPanel" style="text-align:center; padding:14px 6px;">
                 <div style="font-size:2.4rem;">✅</div>
                 <h3 style="color:#059669; margin:6px 0;">Bill Settled!</h3>
@@ -362,6 +388,7 @@
         canPay: {% if can_pay %}true{% else %}false{% endif %},
         isBillApproved: {% if is_bill_approved %}true{% else %}false{% endif %},
         isPaymentPending: {% if is_payment_pending %}true{% else %}false{% endif %},
+        hasUnserved: {% if has_unserved %}true{% else %}false{% endif %},
         hasOrders: {% if orders %}true{% else %}false{% endif %},
         subtotalNum: parseFloat("{{ subtotal }}") || 0
     };
@@ -515,6 +542,22 @@
         updateCheckoutUI(true);
     }
 
+    function unlockPaymentButtonInDOM(grandTotal) {
+        const slot = document.getElementById("payActionSlot");
+        if (!slot || INITIAL_STATE.isPaymentPending) return;
+        const defaultLabel = RAZORPAY_ENABLED
+            ? `Pay ₹${grandTotal.toFixed(2)} with Razorpay`
+            : "Submit Payment for Verification";
+        slot.innerHTML = `
+            <button type="button" id="confirmPayBtn" class="btn-primary full-width" onclick="completePayment('${TABLE_SLUG}')">
+                ${defaultLabel}
+            </button>
+        `;
+        INITIAL_STATE.canPay = true;
+        INITIAL_STATE.hasUnserved = false;
+        INITIAL_STATE.isBillApproved = true;
+    }
+
     function updateCheckoutUI(shouldSyncServer = false) {
         savePrefs();
         if (shouldSyncServer) {
@@ -544,11 +587,11 @@
         if (method === "RAZORPAY") {
             if (rzpBox) rzpBox.style.display = "block";
             if (upiBox) upiBox.style.display = "none";
-            if (payBtn) payBtn.textContent = `Pay ₹${grandTotal.toFixed(2)} with Razorpay`;
+            if (payBtn && !payBtn.disabled) payBtn.textContent = `Pay ₹${grandTotal.toFixed(2)} with Razorpay`;
         } else if (method === "UPI" && grandTotal > 0 && RESTAURANT_UPI_ID.trim()) {
             if (rzpBox) rzpBox.style.display = "none";
             if (upiBox) upiBox.style.display = "block";
-            if (payBtn) payBtn.textContent = "Submit Payment for Verification";
+            if (payBtn && !payBtn.disabled) payBtn.textContent = "Submit Payment for Verification";
             const upiUri = `upi://pay?pa=${encodeURIComponent(RESTAURANT_UPI_ID.trim())}&pn=${encodeURIComponent(RESTAURANT_NAME)}&am=${perPerson}&cu=INR&tn=${encodeURIComponent(`Table ${TABLE_NUM} Bill`)}`;
             document.getElementById("upiQrImg").src =
                 `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}`;
@@ -557,7 +600,7 @@
         } else {
             if (rzpBox) rzpBox.style.display = "none";
             if (upiBox) upiBox.style.display = "none";
-            if (payBtn) payBtn.textContent = "Submit Payment for Verification";
+            if (payBtn && !payBtn.disabled) payBtn.textContent = "Submit Payment for Verification";
         }
     }
 
@@ -710,15 +753,14 @@
                 try {
                     const data = JSON.parse(e.data);
                     if (String(data.table || "").trim() === TABLE_NUM) {
-                        if (
-                            (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED")) ||
-                            data.event === "BILL_APPROVED" ||
-                            data.event === "PAYMENT_CONFIRMED"
-                        ) {
-                            if (data.event === "PAYMENT_CONFIRMED") {
-                                lockSettledTableSession();
-                            }
+                        if (data.event === "PAYMENT_CONFIRMED") {
+                            lockSettledTableSession();
                             window.location.reload();
+                        } else if (
+                            data.event === "BILL_APPROVED" ||
+                            (data.event === "ORDER_STATUS" && (data.status === "READY" || data.status === "SERVED"))
+                        ) {
+                            checkCheckoutStateChange(true);
                         }
                     }
                 } catch (err) {}
@@ -742,10 +784,11 @@
     })();
 
     let isCheckingState = false;
-    async function checkCheckoutStateChange() {
+    async function checkCheckoutStateChange(forceEvenIfFocused = false) {
         if (isCheckingState || !INITIAL_STATE.hasOrders) return;
-        const activeTag = document.activeElement?.tagName;
-        if (activeTag === "INPUT" || activeTag === "SELECT") return;
+        const activeId = document.activeElement?.id || "";
+        const isTypingAmount = activeId === "splitCount" || activeId === "customTipInput";
+        if (!forceEvenIfFocused && isTypingAmount) return;
 
         isCheckingState = true;
         try {
@@ -755,20 +798,39 @@
             const doc = new DOMParser().parseFromString(html, "text/html");
 
             const freshSubNum = parseFloat(doc.getElementById("baseSubtotal")?.dataset.amount || "0") || 0;
-            const freshCanPay = !!doc.getElementById("confirmPayBtn");
+            const freshBtn = doc.getElementById("confirmPayBtn");
+            const freshCanPay = !!(freshBtn && !freshBtn.disabled);
             const freshPending = html.includes("Awaiting Cashier Confirmation...");
             const freshSettled = html.includes("Bill Settled!");
+            const freshBanner = doc.getElementById("payLockBanner");
+            const currentBanner = document.getElementById("payLockBanner");
+
+            if (freshSettled) {
+                lockSettledTableSession();
+                window.location.reload();
+                return;
+            }
 
             if (
-                freshSettled ||
                 freshCanPay !== INITIAL_STATE.canPay ||
                 freshPending !== INITIAL_STATE.isPaymentPending ||
                 Math.abs(freshSubNum - INITIAL_STATE.subtotalNum) > 0.009
             ) {
-                if (freshSettled) {
-                    lockSettledTableSession();
+                if (freshCanPay && !INITIAL_STATE.canPay && !freshPending && !isTypingAmount) {
+                    const billWithGst = parseFloat(document.getElementById("billWithGstDisplay")?.dataset.billGst || "0") || 0;
+                    unlockPaymentButtonInDOM(billWithGst + currentTip);
+                    updateCheckoutUI(false);
+                    return;
                 }
-                window.location.reload();
+                if (!isTypingAmount) {
+                    window.location.reload();
+                }
+                return;
+            }
+
+            if (freshBanner && currentBanner && freshBanner.textContent.trim() !== currentBanner.textContent.trim()) {
+                currentBanner.className = freshBanner.className;
+                currentBanner.innerHTML = freshBanner.innerHTML;
             }
         } catch (err) {
         } finally {
@@ -778,15 +840,12 @@
 
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
-            checkCheckoutStateChange();
+            checkCheckoutStateChange(true);
         }
     });
     setInterval(() => {
-        const sock = window._ckSocketRef ? window._ckSocketRef() : null;
-        if (!sock || sock.readyState !== WebSocket.OPEN) {
-            checkCheckoutStateChange();
-        }
-    }, 6000);
+        checkCheckoutStateChange(false);
+    }, 5000);
 
     document.addEventListener("DOMContentLoaded", () => {
         restorePrefs();

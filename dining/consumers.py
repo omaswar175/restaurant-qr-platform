@@ -24,6 +24,14 @@ STAFF_ONLY_EVENTS = {
     "WAITLIST_UPDATE",
 }
 
+STRING_FIELD_LIMITS = {
+    "player": 40,
+    "name": 40,
+    "table": 20,
+    "choice": 80,
+    "prompt": 120,
+}
+
 
 class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
     @database_sync_to_async
@@ -64,6 +72,22 @@ class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
         self._msg_timestamps.append(now)
         return False
 
+    def _sanitize_game_payload(self, data):
+        cleaned = {"event": str(data["event"])}
+        for key, value in data.items():
+            if key == "event":
+                continue
+            if isinstance(value, str):
+                max_len = STRING_FIELD_LIMITS.get(key, 120)
+                cleaned[key] = value[:max_len]
+            elif isinstance(value, (int, float, bool)) or value is None:
+                cleaned[key] = value
+            elif isinstance(value, (list, dict)):
+                serialized = json.dumps(value)
+                if len(serialized) <= 2048:
+                    cleaned[key] = value
+        return cleaned
+
     async def receive(self, text_data=None, bytes_data=None):
         if not text_data or len(text_data) > 4096:
             return
@@ -82,14 +106,10 @@ class RestaurantRealtimeConsumer(AsyncWebsocketConsumer):
         if event_name not in ALLOWED_CLIENT_GAME_EVENTS:
             return
 
-        if "player" in data:
-            data["player"] = str(data["player"])[:40]
-        if "name" in data:
-            data["name"] = str(data["name"])[:40]
-
+        payload = self._sanitize_game_payload(data)
         await self.channel_layer.group_send(
             self.room_group_name,
-            {"type": "broadcast_event", "payload": data},
+            {"type": "broadcast_event", "payload": payload},
         )
 
     async def broadcast_event(self, event):

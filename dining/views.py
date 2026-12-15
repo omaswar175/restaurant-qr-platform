@@ -1164,24 +1164,13 @@ def api_update_order_status(request, restro_slug, order_id):
         order.save(update_fields=update_fields)
 
         table = DiningTable.objects.select_for_update().get(id=order.table.id)
-        new_table_status = None
-        if new_status == "PREPARING" and table.status not in ("BILL", "HELP"):
-            new_table_status = "PREPARING"
-        elif new_status in ("READY", "SERVED") and table.status not in ("BILL", "HELP"):
-            new_table_status = "EATING"
+        new_table_status = sync_table_status_from_orders(restaurant, table)
 
-        if new_table_status and table.status != new_table_status:
-            table.status = new_table_status
-            table.save(update_fields=["status"])
-        else:
-            new_table_status = None
-
-        if new_table_status:
-            broadcast_after_commit(restaurant.slug, {
-                "event": "TABLE_UPDATE",
-                "table": table.number,
-                "status": new_table_status,
-            })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": new_table_status,
+        })
 
         broadcast_after_commit(restaurant.slug, {
             "event": "ORDER_STATUS",

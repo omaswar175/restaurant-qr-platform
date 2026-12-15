@@ -356,7 +356,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function addToCart(id, name, price, extras = {}) {
-    if (window.__SESSION_SETTLED__) {
+    if (window.__SESSION_SETTLED__ || (window.EXPECTED_EPOCH && window.DINING_EPOCH !== window.EXPECTED_EPOCH)) {
         alert("This table's bill is settled. Previous session cannot place new orders.");
         return;
     }
@@ -544,7 +544,7 @@ function getSafeCSRFToken() {
 let isPlacingOrder = false;
 
 async function placeOrder(tableSlug) {
-    if (window.__SESSION_SETTLED__) {
+    if (window.__SESSION_SETTLED__ || (window.EXPECTED_EPOCH && window.DINING_EPOCH !== window.EXPECTED_EPOCH)) {
         alert("This table's bill is settled. Previous session cannot place new orders.");
         return;
     }
