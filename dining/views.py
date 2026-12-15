@@ -837,9 +837,23 @@ def api_place_order(request, restro_slug, table_slug):
         return JsonResponse({"error": "Cart is empty or invalid."}, status=400)
 
     allowed_spices = {"Mild", "Medium", "Spicy"}
-    item_ids = [safe_int(e.get("id"), default=0, min_val=0, max_val=999999) for e in items_data if isinstance(e, dict)]
-    menu_map = MenuItem.objects.filter(restaurant=restaurant, id__in=item_ids, is_available=True).in_bulk()
-    active_combos = list(PromoCombo.objects.filter(restaurant=restaurant, is_active=True).prefetch_related("items"))
+    combo_map = {
+        c.id: c
+        for c in PromoCombo.objects.filter(restaurant=restaurant, is_active=True).prefetch_related("items")
+    }
+
+    candidate_item_ids = []
+    for entry in items_data:
+        if not isinstance(entry, dict):
+            continue
+        raw_id = entry.get("id", entry.get("item_id"))
+        if raw_id is not None:
+            candidate_item_ids.append(safe_int(raw_id, default=0, min_val=0, max_val=999999))
+        combo_id = safe_int(entry.get("combo_id"), default=0, min_val=0, max_val=999999)
+        if combo_id and combo_id in combo_map:
+            candidate_item_ids.extend(it.id for it in combo_map[combo_id].items.all() if it.is_available)
+
+    menu_map = MenuItem.objects.filter(restaurant=restaurant, id__in=candidate_item_ids, is_available=True).in_bulk()
 
     with transaction.atomic():
         table = get_object_or_404(
@@ -849,16 +863,18 @@ def api_place_order(request, restro_slug, table_slug):
         )
         order = Order.objects.create(restaurant=restaurant, table=table, status="PENDING", bill_approved=False)
         total = Decimal("0.00")
+        combo_discount = Decimal("0.00")
         serialized_items = []
         ordered_item_ids_for_combo = []
 
         for entry in items_data:
-            if not isinstance(entry, dict) or "id" not in entry:
+            if not isinstance(entry, dict):
                 continue
-            item_id = safe_int(entry.get("id"), default=0, min_val=0, max_val=999999)
-            menu_item = menu_map.get(item_id)
-            if not menu_item:
-                continue
+
+            entry_type = str(entry.get("type", entry.get("item_type", ""))).lower()
+            combo_id = safe_int(entry.get("combo_id"), default=0, min_val=0, max_val=999999)
+            if not combo_id and entry_type == "combo":
+                combo_id = safe_int(entry.get("id"), default=0, min_val=0, max_val=999999)
 
             qty = safe_int(entry.get("qty", 1), default=1, min_val=1, max_val=500)
             spice = str(entry.get("spice", "Medium"))
@@ -867,6 +883,51 @@ def api_place_order(request, restro_slug, table_slug):
             portion = str(entry.get("portion", "Regular"))[:20]
             guest_note = str(entry.get("notes", "")).strip()[:200]
             is_upsell = bool(entry.get("is_upsell", False))
+
+            if combo_id and combo_id in combo_map:
+                combo = combo_map[combo_id]
+                c_items = [it for it in combo.items.all() if it.is_available]
+                if not c_items:
+                    continue
+                combo_note = f"Combo: {combo.title}" + (f" ({guest_note})" if guest_note else "")
+                regular_bundle_total = Decimal("0.00")
+                for c_item in c_items:
+                    order_item = OrderItem.objects.create(
+                        order=order,
+                        menu_item=c_item,
+                        quantity=qty,
+                        spice_level=spice,
+                        portion=portion,
+                        selected_customizations=[],
+                        notes=combo_note[:200],
+                        is_upsell=False,
+                    )
+                    line_reg = order_item.subtotal()
+                    regular_bundle_total += line_reg
+                    total += line_reg
+                    for _ in range(qty):
+                        ordered_item_ids_for_combo.append(c_item.id)
+                    serialized_items.append({
+                        "name": f"{c_item.name} [{combo.title}]",
+                        "qty": qty,
+                        "spice": spice,
+                        "portion": portion,
+                        "customizations": [],
+                        "notes": combo_note[:200],
+                        "station": c_item.station,
+                    })
+                target_bundle_total = combo.combo_price * Decimal(qty)
+                if target_bundle_total > Decimal("0.00") and regular_bundle_total > target_bundle_total:
+                    combo_discount += regular_bundle_total - target_bundle_total
+                continue
+
+            raw_item_id = entry.get("id", entry.get("item_id"))
+            if raw_item_id is None:
+                continue
+            item_id = safe_int(raw_item_id, default=0, min_val=0, max_val=999999)
+            menu_item = menu_map.get(item_id)
+            if not menu_item:
+                continue
 
             allowed_addons = {
                 str(opt.get("name", "")).strip(): safe_decimal(opt.get("price", 0))
@@ -912,19 +973,19 @@ def api_place_order(request, restro_slug, table_slug):
             order.delete()
             return JsonResponse({"error": "No valid menu items in cart."}, status=400)
 
-        # Server-side combo discount check if matching combo items are present
-        combo_discount = Decimal("0.00")
-        remaining_ids = list(ordered_item_ids_for_combo)
-        for combo in active_combos:
-            req_ids = [it.id for it in combo.items.all() if it.is_available]
-            if not req_ids or combo.combo_price <= Decimal("0.00"):
-                continue
-            while all(rid in remaining_ids for rid in req_ids):
-                for rid in req_ids:
-                    remaining_ids.remove(rid)
-                sav = combo.savings_amount()
-                if sav > Decimal("0.00"):
-                    combo_discount += sav
+        # Server-side combo discount check if matching individual items were added without combo_id
+        if combo_discount == Decimal("0.00"):
+            remaining_ids = list(ordered_item_ids_for_combo)
+            for combo in combo_map.values():
+                req_ids = [it.id for it in combo.items.all() if it.is_available]
+                if not req_ids or combo.combo_price <= Decimal("0.00"):
+                    continue
+                while all(rid in remaining_ids for rid in req_ids):
+                    for rid in req_ids:
+                        remaining_ids.remove(rid)
+                    sav = combo.savings_amount()
+                    if sav > Decimal("0.00"):
+                        combo_discount += sav
 
         if combo_discount >= total:
             combo_discount = max(Decimal("0.00"), total - Decimal("1.00"))
@@ -1191,7 +1252,11 @@ def api_complete_payment(request, restro_slug, table_slug):
             for idx, order in enumerate(unpaid):
                 order.split_count = split_count
                 order.tip_amount = tip if idx == 0 else Decimal("0.00")
-                order.save(update_fields=["split_count", "tip_amount"])
+                update_fields = ["split_count", "tip_amount"]
+                if loyalty_phone:
+                    order.loyalty_phone = loyalty_phone
+                    update_fields.append("loyalty_phone")
+                order.save(update_fields=update_fields)
 
         broadcast_live(restaurant.slug, {
             "event": "BILL_UPDATED",

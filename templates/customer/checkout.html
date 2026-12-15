@@ -154,12 +154,10 @@
             <p>No unpaid orders for this table.</p>
         {% endfor %}
         <hr>
-        {% if discount_total > 0 %}
-        <div class="bill-row" style="color:#059669; font-weight:700;">
+        <div id="savingsSummaryRow" class="bill-row" style="color:#059669; font-weight:700; {% if discount_total <= 0 %}display:none;{% endif %}">
             <span>Combo / Loyalty Savings</span>
-            <span>-₹{{ discount_total }}</span>
+            <span id="savingsAmountDisplay" data-base-discount="{{ discount_total }}">-₹{{ discount_total }}</span>
         </div>
-        {% endif %}
         <div class="bill-row">
             <span>Food & Add-ons Subtotal</span>
             <span id="baseSubtotal" data-amount="{{ subtotal }}">₹{{ subtotal }}</span>
@@ -593,11 +591,29 @@
         }
 
         const baseSub = parseFloat(document.getElementById("baseSubtotal")?.dataset.amount || "0") || 0;
+        const baseDiscount = parseFloat(document.getElementById("savingsAmountDisplay")?.dataset.baseDiscount || "0") || 0;
         const redeemChecked = Boolean(document.getElementById("redeemPointsCheckbox")?.checked);
         const appliedPtsDisc = redeemChecked ? Math.min(loyaltyDiscount, baseSub) : 0;
         const adjSub = Math.max(0, baseSub - appliedPtsDisc);
         const adjGst = GST_RATE > 0 ? Math.round(adjSub * GST_RATE) / 100 : 0;
         const billWithGst = adjSub + adjGst;
+
+        const subtotalEl = document.getElementById("baseSubtotal");
+        if (subtotalEl) subtotalEl.textContent = `₹${adjSub.toFixed(2)}`;
+
+        const gstEl = document.getElementById("gstAmountDisplay");
+        if (gstEl && GST_RATE > 0) gstEl.textContent = `₹${adjGst.toFixed(2)}`;
+
+        const billGstEl = document.getElementById("billWithGstDisplay");
+        if (billGstEl) billGstEl.textContent = `₹${billWithGst.toFixed(2)}`;
+
+        const totalSavings = baseDiscount + appliedPtsDisc;
+        const savingsRow = document.getElementById("savingsSummaryRow");
+        const savingsAmountEl = document.getElementById("savingsAmountDisplay");
+        if (savingsRow && savingsAmountEl) {
+            savingsRow.style.display = totalSavings > 0 ? "flex" : "none";
+            savingsAmountEl.textContent = `-₹${totalSavings.toFixed(2)}`;
+        }
 
         const splitInput = document.getElementById("splitCount");
         if (!splitInput) return;

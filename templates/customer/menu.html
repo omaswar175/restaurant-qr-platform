@@ -579,7 +579,12 @@
                 <div style="font-weight:800; font-size:0.86rem;">{{ combo.title }} — <strong>₹{{ combo.combo_price }}</strong> {% if combo.savings > 0 %}<small style="color:#047857;">(Save ₹{{ combo.savings }})</small>{% endif %}</div>
                 <div style="font-size:0.75rem; opacity:0.9;">{{ combo.item_names }}{% if combo.description %} • {{ combo.description }}{% endif %}</div>
             </div>
-            <button type="button" class="btn-combo-add" onclick='addComboToCart({{ combo.items_payload|safe }})'>+ Add Combo</button>
+            <button type="button"
+                    class="btn-combo-add"
+                    data-combo-id="{{ combo.id }}"
+                    data-combo-title="{{ combo.title|escapejs }}"
+                    data-combo-price="{{ combo.combo_price }}"
+                    onclick='addComboToCart({{ combo.items_payload|safe }}, this.dataset.comboId, this.dataset.comboTitle, this.dataset.comboPrice)'>+ Add Combo</button>
         </div>
         {% endfor %}
     </section>
@@ -848,17 +853,35 @@ function applySettledSessionState() {
 }
 document.addEventListener("DOMContentLoaded", applySettledSessionState);
 
-window.addComboToCart = function (comboItems) {
+window.addComboToCart = function (comboItems, comboId, comboTitle, comboPrice) {
     if (window.__SESSION_SETTLED__) {
         alert("This table's bill is settled. Previous session cannot place new orders.");
         return;
     }
-    if (!Array.isArray(comboItems) || typeof addToCart !== "function") return;
-    comboItems.forEach(it => {
-        if (it && it.id) {
-            addToCart(it.id, it.name, it.price, { isUpsell: false });
-        }
-    });
+    if (!Array.isArray(comboItems) || comboItems.length === 0 || typeof addToCart !== "function") return;
+
+    const numericComboId = parseInt(comboId, 10) || 0;
+    const numericComboPrice = parseFloat(comboPrice) || 0;
+    const comboLabel = comboTitle || "Chef Combo";
+
+    if (numericComboId > 0) {
+        addToCart(`combo_${numericComboId}`, `Combo: ${comboLabel}`, numericComboPrice || comboItems.reduce((s, x) => s + (parseFloat(x.price) || 0), 0), {
+            isUpsell: false,
+            type: "combo",
+            comboId: numericComboId,
+            comboTitle: comboLabel,
+            comboItems: comboItems
+        });
+    } else {
+        comboItems.forEach(it => {
+            if (it && it.id) {
+                addToCart(it.id, it.name, it.price, { isUpsell: false });
+            }
+        });
+    }
+
+    const cartBar = document.getElementById("cartBar");
+    if (cartBar) cartBar.classList.remove("hidden");
     if (typeof toggleCartDrawer === "function") toggleCartDrawer(true);
 };
 

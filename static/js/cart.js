@@ -1,4 +1,4 @@
-const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, isUpsell, qty }
+const cart = {}; // key -> { id, type, comboId, comboTitle, comboItems, name, basePrice, unitPrice, spice, customizations, notes, isUpsell, qty }
 
 const ALERT_CONFIRM_MESSAGES = {
     WATER: "Water refill request sent to waiter!",
@@ -73,6 +73,13 @@ function saveCartToSession() {
     } catch (e) {}
 }
 
+function normalizeItemId(rawId) {
+    if (typeof rawId === "number") return Number.isFinite(rawId) ? rawId : 0;
+    const str = String(rawId || "").trim();
+    if (/^\d+$/.test(str)) return parseInt(str, 10);
+    return str;
+}
+
 function restoreCartFromSession() {
     try {
         const raw = sessionStorage.getItem(getCartStorageKey());
@@ -82,8 +89,13 @@ function restoreCartFromSession() {
         Object.keys(cart).forEach((k) => delete cart[k]);
         Object.entries(parsed).forEach(([k, val]) => {
             if (val && typeof val === "object" && Number(val.qty) > 0) {
+                const isCombo = val.type === "combo" || Boolean(val.comboId);
                 cart[k] = {
-                    id: parseInt(val.id, 10),
+                    id: normalizeItemId(val.id),
+                    type: isCombo ? "combo" : "item",
+                    comboId: isCombo ? parseInt(val.comboId, 10) || 0 : null,
+                    comboTitle: isCombo ? String(val.comboTitle || val.name || "Chef Combo") : "",
+                    comboItems: Array.isArray(val.comboItems) ? val.comboItems : [],
                     name: String(val.name || "Dish"),
                     basePrice: parseFloat(val.basePrice) || 0,
                     unitPrice: parseFloat(val.unitPrice) || 0,
@@ -220,22 +232,32 @@ function escapeHtml(str) {
         .replace(/'/g, "&#39;");
 }
 
-function buildCartKey(id, spice, customizations, notes) {
+function buildCartKey(id, spice, customizations, notes, extra = {}) {
     const addonSig = (customizations || [])
         .map((c) => `${c.name}:${Number(c.price || 0)}`)
         .sort()
         .join("|");
-    return `${id}_${spice}_${addonSig}_${(notes || "").trim()}`;
+    const prefix = extra.type === "combo" && extra.comboId ? `combo_${extra.comboId}` : String(id);
+    return `${prefix}_${spice}_${addonSig}_${(notes || "").trim()}`;
 }
 
 function getUpsellSuggestionsForCart() {
     const catalog = window.UPSELL_CATALOG || {};
-    const existingIds = new Set(Object.values(cart).map((it) => it.id));
+    const existingIds = new Set();
+    Object.values(cart).forEach((it) => {
+        if (typeof it.id === "number" && it.id > 0) existingIds.add(it.id);
+        if (Array.isArray(it.comboItems)) {
+            it.comboItems.forEach((ci) => {
+                if (ci && ci.id) existingIds.add(parseInt(ci.id, 10));
+            });
+        }
+    });
+
     const picks = [];
     const seen = new Set();
 
-    Object.values(cart).forEach((it) => {
-        const list = catalog[String(it.id)] || [];
+    existingIds.forEach((dishId) => {
+        const list = catalog[String(dishId)] || [];
         list.forEach((sug) => {
             if (!existingIds.has(sug.id) && !seen.has(sug.id) && picks.length < 2) {
                 seen.add(sug.id);
@@ -306,7 +328,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         stepper.querySelector(".step-minus").addEventListener("click", () => {
             const matchingKeys = Object.keys(cart).filter(
-                (k) => cart[k].id === parseInt(id, 10) && cart[k].spice === spiceSelect.value
+                (k) => cart[k].type !== "combo" && cart[k].id === parseInt(id, 10) && cart[k].spice === spiceSelect.value
             );
             if (matchingKeys.length > 0) {
                 adjustCartKeyQty(matchingKeys[matchingKeys.length - 1], -1);
@@ -338,7 +360,9 @@ function addToCart(id, name, price, extras = {}) {
         alert("This table's bill is settled. Previous session cannot place new orders.");
         return;
     }
-    const spiceEl = document.getElementById(`spice-${id}`);
+    const isCombo = extras.type === "combo" && extras.comboId;
+    const numericDishId = !isCombo ? parseInt(id, 10) : 0;
+    const spiceEl = !isCombo && Number.isFinite(numericDishId) ? document.getElementById(`spice-${numericDishId}`) : null;
     const spice = extras.spice || (spiceEl ? spiceEl.value : "Medium");
     const customizations = Array.isArray(extras.customizations) ? extras.customizations : [];
     const notes = (extras.notes || "").trim();
@@ -347,11 +371,15 @@ function addToCart(id, name, price, extras = {}) {
     const addonSum = customizations.reduce((sum, opt) => sum + (parseFloat(opt.price || 0) || 0), 0);
     const basePrice = parseFloat(price) || 0;
     const unitPrice = basePrice + addonSum;
-    const key = buildCartKey(id, spice, customizations, notes);
+    const key = buildCartKey(id, spice, customizations, notes, extras);
 
     if (!cart[key]) {
         cart[key] = {
-            id: parseInt(id, 10),
+            id: isCombo ? `combo_${extras.comboId}` : numericDishId,
+            type: isCombo ? "combo" : "item",
+            comboId: isCombo ? parseInt(extras.comboId, 10) : null,
+            comboTitle: isCombo ? String(extras.comboTitle || name || "Chef Combo") : "",
+            comboItems: isCombo && Array.isArray(extras.comboItems) ? extras.comboItems : [],
             name,
             basePrice,
             unitPrice,
@@ -407,7 +435,7 @@ function renderCartUI() {
 
         const id = parseInt(spiceSelect.id.replace("spice-", ""), 10);
         const totalForSpice = Object.values(cart)
-            .filter((item) => item.id === id && item.spice === spiceSelect.value)
+            .filter((item) => item.type !== "combo" && item.id === id && item.spice === spiceSelect.value)
             .reduce((sum, item) => sum + item.qty, 0);
 
         if (totalForSpice > 0) {
@@ -433,6 +461,10 @@ function renderCartUI() {
             const addonLabels = (item.customizations || []).map((c) =>
                 c.price > 0 ? `+${escapeHtml(c.name)} (+₹${Number(c.price).toFixed(0)})` : `+${escapeHtml(c.name)}`
             );
+            const comboSubHtml =
+                item.type === "combo" && Array.isArray(item.comboItems) && item.comboItems.length
+                    ? `<div style="font-size:0.76rem; color:#b45309; font-weight:600; margin-top:2px;">Includes: ${item.comboItems.map((ci) => escapeHtml(ci.name)).join(", ")}</div>`
+                    : "";
             const noteHtml = item.notes
                 ? `<div style="font-size:0.78rem; color:#b45309; font-weight:600; margin-top:2px;">📝 “${escapeHtml(item.notes)}”</div>`
                 : "";
@@ -446,6 +478,7 @@ function renderCartUI() {
                 <div>
                     <div style="font-weight:700;">${escapeHtml(item.name)} ${item.isUpsell ? '<small style="color:#d97706;">• Paired</small>' : ""}</div>
                     <small style="color:#64748b;">Spice: ${escapeHtml(item.spice)} • ₹${item.unitPrice.toFixed(2)} each</small>
+                    ${comboSubHtml}
                     ${addonsHtml}
                     ${noteHtml}
                 </div>
@@ -516,7 +549,26 @@ async function placeOrder(tableSlug) {
         return;
     }
     if (isPlacingOrder) return;
-    const items = Object.values(cart);
+    const items = Object.values(cart).map((it) => {
+        if (it.type === "combo" && it.comboId) {
+            return {
+                type: "combo",
+                combo_id: it.comboId,
+                qty: it.qty,
+                spice: it.spice,
+                notes: it.notes,
+            };
+        }
+        return {
+            id: it.id,
+            name: it.name,
+            qty: it.qty,
+            spice: it.spice,
+            customizations: it.customizations,
+            notes: it.notes,
+            is_upsell: it.isUpsell,
+        };
+    });
     if (items.length === 0) return;
 
     const orderBtn = document.querySelector("#cartBar button, #cartBar .btn-primary, [onclick*='placeOrder']");
