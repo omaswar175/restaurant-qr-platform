@@ -390,7 +390,7 @@
                 </div>
                 <button type="button" class="btn-start" onclick="startCooking({{ order.id }}, this)">👨‍🍳 Start Cooking</button>
                 {% else %}
-                <button type="button" class="btn-ready" onclick="markReady({{ order.id }}, this)">✓ Mark Ready to Serve</button>
+                <button type="button" class="btn-ready" onclick="markReady({{ order.id }}, this)">✓ Mark Served</button>
                 {% endif %}
                 <button type="button"
                         class="btn-cancel-order"
@@ -638,7 +638,7 @@ function renderPreparingTicketUI(orderId, mins, startIso) {
     const cancelBtn = actionsEl ? actionsEl.querySelector(".btn-cancel-order") : null;
     const cancelHTML = cancelBtn ? cancelBtn.outerHTML : "";
     if (actionsEl) {
-        actionsEl.innerHTML = `<button type="button" class="btn-ready" onclick="markReady(${orderId}, this)">✓ Mark Ready to Serve</button>${cancelHTML}`;
+        actionsEl.innerHTML = `<button type="button" class="btn-ready" onclick="markReady(${orderId}, this)">✓ Mark Served</button>${cancelHTML}`;
     }
     tickAllTimers();
 }
@@ -687,7 +687,7 @@ async function markReady(orderId, btnEl) {
     if (btnEl) {
         btnEl.disabled = true;
         btnEl.style.opacity = "0.75";
-        btnEl.textContent = "⏳ Serving...";
+        btnEl.textContent = "⏳ Marking Served...";
     }
     if (ticketEl) {
         ticketEl.style.opacity = "0.4";
@@ -696,7 +696,7 @@ async function markReady(orderId, btnEl) {
     try {
         const res = await postJsonWithTimeout(
             `/${RESTRO_SLUG}/api/order/${orderId}/status/`,
-            { status: "READY" },
+            { status: "SERVED" },
             10000
         );
         if (res.ok) {
@@ -708,7 +708,7 @@ async function markReady(orderId, btnEl) {
             if (btnEl) {
                 btnEl.disabled = false;
                 btnEl.style.opacity = "";
-                btnEl.textContent = "✓ Mark Ready to Serve";
+                btnEl.textContent = "✓ Mark Served";
             }
         }
     } catch (err) {
@@ -716,7 +716,7 @@ async function markReady(orderId, btnEl) {
         if (btnEl) {
             btnEl.disabled = false;
             btnEl.style.opacity = "";
-            btnEl.textContent = "✓ Mark Ready to Serve";
+            btnEl.textContent = "✓ Mark Served";
         }
     } finally {
         mutatingOrders.delete(orderId);
@@ -906,7 +906,7 @@ function connectKdsWebSocket() {
                         data.estimated_mins || 15,
                         data.prep_started_at || new Date().toISOString()
                     );
-                } else if (data.status === "READY" || data.status === "SERVED" || data.status === "PAID") {
+                } else if (data.status === "SERVED" || data.status === "PAID") {
                     document.getElementById(`ticket-${data.order_id}`)?.remove();
                     lastKnownOrderIds.delete(String(data.order_id));
                     updateTicketCountPill();
