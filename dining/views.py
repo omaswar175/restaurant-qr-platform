@@ -44,6 +44,7 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 SESSION_EPOCH_TTL = 60 * 60 * 24 * 30  # 30 days
+UNSERVED_ORDER_STATUSES = ("PENDING", "PREPARING")
 
 
 def get_razorpay_credentials():
@@ -634,7 +635,7 @@ def customer_checkout(request, restro_slug, table_slug):
     gst_amount = compute_gst_amount(subtotal, restaurant)
     bill_with_gst = subtotal + gst_amount
     tip_total = sum((o.tip_amount for o in unpaid_orders), Decimal("0.00"))
-    has_unserved = any(o.status in ("PENDING", "PREPARING", "READY") for o in unpaid_orders)
+    has_unserved = any(o.status in UNSERVED_ORDER_STATUSES for o in unpaid_orders)
     is_payment_pending = bool(unpaid_orders) and any(o.status == "PAYMENT_PENDING" for o in unpaid_orders)
     is_bill_approved = bool(unpaid_orders) and all(o.bill_approved for o in unpaid_orders)
     can_pay = bool(unpaid_orders) and not has_unserved and is_bill_approved and not is_payment_pending
@@ -1141,7 +1142,7 @@ def api_update_order_status(request, restro_slug, order_id):
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
     valid_statuses = {choice[0] for choice in Order.STATUS_CHOICES}
-    new_status = str(data.get("status", "READY")).upper()
+    new_status = str(data.get("status", "SERVED")).upper()
     if new_status not in valid_statuses:
         return JsonResponse({"error": "Invalid order status."}, status=400)
 
@@ -1362,7 +1363,7 @@ def api_complete_payment(request, restro_slug, table_slug):
         if not unpaid:
             return JsonResponse({"error": "No unpaid orders to settle."}, status=400)
 
-        if any(o.status in ("PENDING", "PREPARING", "READY") for o in unpaid):
+        if any(o.status in UNSERVED_ORDER_STATUSES for o in unpaid):
             return JsonResponse(
                 {"error": "Your order is still being prepared or hasn't been marked served yet."},
                 status=400,
@@ -1412,7 +1413,7 @@ def api_razorpay_create_order(request, restro_slug, table_slug):
     if not unpaid:
         return JsonResponse({"error": "No unpaid orders for this table."}, status=400)
 
-    if any(o.status in ("PENDING", "PREPARING", "READY") for o in unpaid):
+    if any(o.status in UNSERVED_ORDER_STATUSES for o in unpaid):
         return JsonResponse({"error": "Your order has not been served yet."}, status=400)
     if any(not o.bill_approved for o in unpaid):
         return JsonResponse({"error": "Waiting for manager to approve and open the bill."}, status=403)
@@ -1871,7 +1872,7 @@ def manager_dashboard(request, restro_slug):
         if o.status == "PAYMENT_PENDING":
             entry["payment_pending"] = True
             entry["payment_method"] = o.payment_method or "UPI"
-        if o.status in ("PENDING", "PREPARING", "READY"):
+        if o.status in UNSERVED_ORDER_STATUSES:
             entry["has_unserved"] = True
         for it in o.items.all():
             if it.notes:
