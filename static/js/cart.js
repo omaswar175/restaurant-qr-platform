@@ -110,6 +110,22 @@ function restoreCartFromSession() {
     } catch (e) {}
 }
 
+function lockOrderingAfterEndedSession() {
+    if (typeof window.markTableSessionSettled === "function") {
+        window.markTableSessionSettled();
+    } else {
+        window.__SESSION_SETTLED__ = true;
+        window.DINING_SESSION_TOKEN = "";
+        const notice = document.getElementById("settledSessionNotice");
+        if (notice) notice.style.display = "block";
+        document.querySelectorAll(".btn-add, #heroQuickAddBtn, #cartBar .btn-primary, .btn-combo-add").forEach((btn) => {
+            btn.disabled = true;
+            btn.style.opacity = "0.5";
+            btn.style.cursor = "not-allowed";
+        });
+    }
+}
+
 (function injectSwiggyStyles() {
     if (document.getElementById("swiggyStepperStyles")) return;
     const style = document.createElement("style");
@@ -592,7 +608,10 @@ async function placeOrder(tableSlug) {
 
     const shell = document.querySelector(".app-shell");
     const enforceGeofence = shell?.dataset.geofence === "true";
-    const payload = { items };
+    const payload = {
+        items,
+        session_token: window.DINING_SESSION_TOKEN || "",
+    };
 
     if (enforceGeofence && navigator.geolocation) {
         try {
@@ -628,6 +647,10 @@ async function placeOrder(tableSlug) {
             saveCartToSession();
             if (orderBtn) orderBtn.textContent = "✅ Order Sent!";
             window.location.reload();
+        } else if (res.status === 403) {
+            lockOrderingAfterEndedSession();
+            resetBtn();
+            alert(data.error || "This dining session has ended. Please scan the table QR code for a new session.");
         } else {
             resetBtn();
             alert(data.error || "Could not place order.");

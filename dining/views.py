@@ -11,6 +11,7 @@ import re
 import threading
 import urllib.error
 import urllib.request
+import uuid
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 
@@ -290,11 +291,24 @@ def get_table_session_epoch(restaurant_slug, table_slug):
         return 1
 
 
+def get_table_active_session_token(restaurant_slug, table_slug, epoch=None):
+    if epoch is None:
+        epoch = get_table_session_epoch(restaurant_slug, table_slug)
+    key = f"table_session_token:{restaurant_slug}:{table_slug}:{epoch}"
+    return cache.get(key)
+
+
+def set_table_active_session_token(restaurant_slug, table_slug, epoch, token):
+    key = f"table_session_token:{restaurant_slug}:{table_slug}:{epoch}"
+    cache.set(key, token, timeout=SESSION_EPOCH_TTL)
+
+
 def bump_table_session_epoch(restaurant_slug, table_slug):
     key = f"table_epoch:{restaurant_slug}:{table_slug}"
     current = get_table_session_epoch(restaurant_slug, table_slug)
     new_epoch = current + 1
     cache.set(key, new_epoch, timeout=SESSION_EPOCH_TTL)
+    cache.delete(f"table_session_token:{restaurant_slug}:{table_slug}:{new_epoch}")
     return new_epoch
 
 
@@ -525,8 +539,36 @@ def customer_menu(request, restro_slug, table_slug):
     table = get_object_or_404(DiningTable, restaurant=restaurant, slug=table_slug)
 
     current_epoch = get_table_session_epoch(restaurant.slug, table.slug)
-    sess_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
-    request.session[sess_key] = current_epoch
+    sess_epoch_key = f"dining_epoch:{restaurant.slug}:{table.slug}"
+    sess_token_key = f"dining_session_token:{restaurant.slug}:{table.slug}"
+
+    active_orders_qs = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
+    has_active_orders = active_orders_qs.exists()
+    active_table_token = get_table_active_session_token(restaurant.slug, table.slug, current_epoch)
+
+    user_epoch = request.session.get(sess_epoch_key)
+    user_token = request.session.get(sess_token_key)
+
+    session_ended = False
+    if has_active_orders:
+        if not active_table_token:
+            active_table_token = uuid.uuid4().hex
+            set_table_active_session_token(restaurant.slug, table.slug, current_epoch, active_table_token)
+        if not user_token:
+            user_token = active_table_token
+            request.session[sess_token_key] = user_token
+        elif user_token != active_table_token or user_epoch != current_epoch:
+            session_ended = True
+        request.session[sess_epoch_key] = current_epoch
+    else:
+        if active_table_token and user_token != active_table_token:
+            session_ended = True
+        else:
+            new_token = uuid.uuid4().hex
+            set_table_active_session_token(restaurant.slug, table.slug, current_epoch, new_token)
+            request.session[sess_token_key] = new_token
+            request.session[sess_epoch_key] = current_epoch
+            user_token = new_token
 
     menu_items = list(MenuItem.objects.filter(restaurant=restaurant, is_available=True).prefetch_related("upsell_items"))
     featured_items = [m for m in menu_items if m.is_featured][:6] or menu_items[:5]
@@ -553,7 +595,6 @@ def customer_menu(request, restro_slug, table_slug):
                 "item_names": ", ".join(it.name for it in c_items),
             })
 
-    active_orders = table.orders.filter(restaurant=restaurant).exclude(status="PAID")
     ctx = base_context(restaurant)
     ctx.update({
         "table": table,
@@ -561,9 +602,10 @@ def customer_menu(request, restro_slug, table_slug):
         "featured_items": featured_items,
         "upsell_catalog_json": json.dumps(upsell_map),
         "promo_combos": promo_combos,
-        "active_orders": active_orders,
+        "active_orders": active_orders_qs,
         "session_epoch": current_epoch,
-        "session_ended": False,
+        "dining_session_token": user_token if not session_ended else "",
+        "session_ended": session_ended,
     })
     return render(request, "customer/menu.html", ctx)
 
@@ -815,6 +857,7 @@ def staff_floor_map(request, restro_slug):
                         "status": "ORDERING",
                     })
                     broadcast_after_commit(restaurant.slug, {"event": "WAITLIST_UPDATE", "action": "SEATED"})
+                bump_table_session_epoch(restaurant.slug, table.slug)
             return redirect("staff_floor_map", restro_slug=restaurant.slug)
 
         elif action == "cancel_waitlist":
@@ -889,6 +932,17 @@ def api_place_order(request, restro_slug, table_slug):
     if data is None:
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
+    current_epoch = get_table_session_epoch(restaurant.slug, table_slug)
+    active_table_token = get_table_active_session_token(restaurant.slug, table_slug, current_epoch)
+    sess_token_key = f"dining_session_token:{restaurant.slug}:{table_slug}"
+    user_token = request.session.get(sess_token_key) or str(data.get("session_token") or "").strip()
+
+    if active_table_token and user_token != active_table_token:
+        return JsonResponse(
+            {"error": "This dining session has ended. Please scan the table QR code for a new session."},
+            status=403,
+        )
+
     if restaurant.enforce_geofence and restaurant.latitude is not None and restaurant.longitude is not None:
         user_lat = data.get("lat")
         user_lon = data.get("lon")
@@ -939,6 +993,12 @@ def api_place_order(request, restro_slug, table_slug):
             restaurant=restaurant,
             slug=table_slug,
         )
+        if not active_table_token:
+            active_table_token = user_token or uuid.uuid4().hex
+            set_table_active_session_token(restaurant.slug, table.slug, current_epoch, active_table_token)
+            request.session[sess_token_key] = active_table_token
+            request.session[f"dining_epoch:{restaurant.slug}:{table.slug}"] = current_epoch
+
         order = Order.objects.create(
             restaurant=restaurant,
             table=table,

@@ -827,8 +827,10 @@
 {% block extra_js %}
 <script>
 window.UPSELL_CATALOG = {{ upsell_catalog_json|safe }};
+window.DINING_SESSION_TOKEN = "{{ dining_session_token|default:''|escapejs }}";
+window.SERVER_SESSION_ENDED = {% if session_ended %}true{% else %}false{% endif %};
 </script>
-<script src="{% static 'js/cart.js' %}?v=9"></script>
+<script src="{% static 'js/cart.js' %}?v=10"></script>
 <script>
 const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const BRAND_NAME = "{{ brand_name|escapejs }}";
@@ -836,19 +838,33 @@ const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
 const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
 let hasActiveTableOrders = {% if active_orders %}true{% else %}false{% endif %};
+let serverSessionEnded = Boolean(window.SERVER_SESSION_ENDED);
 
-function applySettledSessionState(forceHasActive = null) {
+function markTableSessionSettled() {
+    hasActiveTableOrders = false;
+    serverSessionEnded = true;
+    window.DINING_SESSION_TOKEN = "";
+    try {
+        sessionStorage.setItem(SETTLED_LOCK_KEY, "1");
+    } catch (e) {}
+    applySettledSessionState(false, true);
+}
+
+function applySettledSessionState(forceHasActive = null, forceServerEnded = null) {
     if (typeof forceHasActive === "boolean") {
         hasActiveTableOrders = forceHasActive;
     }
+    if (typeof forceServerEnded === "boolean") {
+        serverSessionEnded = forceServerEnded;
+    }
 
-    let locked = false;
+    let locked = serverSessionEnded;
     try {
-        if (hasActiveTableOrders) {
+        if (hasActiveTableOrders && !serverSessionEnded) {
             sessionStorage.removeItem(SETTLED_LOCK_KEY);
             locked = false;
-        } else {
-            locked = sessionStorage.getItem(SETTLED_LOCK_KEY) === "1";
+        } else if (!hasActiveTableOrders && sessionStorage.getItem(SETTLED_LOCK_KEY) === "1") {
+            locked = true;
         }
     } catch (e) {}
 
@@ -1435,7 +1451,9 @@ async function syncCustomerOrderTracker() {
         const freshSlot = doc.getElementById("liveTrackerSlot");
         const currentSlot = document.getElementById("liveTrackerSlot");
         const freshHasOrders = Boolean(freshSlot && freshSlot.querySelector("#liveTracker"));
-        applySettledSessionState(freshHasOrders);
+        const freshNotice = doc.getElementById("settledSessionNotice");
+        const freshEnded = Boolean(freshNotice && freshNotice.dataset.ended === "1");
+        applySettledSessionState(freshHasOrders, freshEnded);
 
         if (freshSlot && currentSlot && freshSlot.innerHTML !== currentSlot.innerHTML) {
             currentSlot.innerHTML = freshSlot.innerHTML;
@@ -1485,12 +1503,15 @@ function connectCustomerWebSocket() {
         if (incomingTable !== TABLE_NUM) return;
 
         if (data.event === "NEW_ORDER") {
-            applySettledSessionState(true);
+            applySettledSessionState(true, false);
             const banner = document.getElementById("foodArrivalBanner");
             if (banner) banner.style.display = "none";
             syncCustomerOrderTracker();
         } else if (data.event === "ORDER_STATUS") {
             applyOrderStatusInstant(data);
+            syncCustomerOrderTracker();
+        } else if (data.event === "PAYMENT_CONFIRMED" || (data.event === "TABLE_UPDATE" && data.status === "AVAILABLE")) {
+            markTableSessionSettled();
             syncCustomerOrderTracker();
         } else if (data.event === "ORDER_DELETED" || data.event === "BILL_UPDATED") {
             syncCustomerOrderTracker();
