@@ -11,7 +11,6 @@ import re
 import threading
 import urllib.error
 import urllib.request
-from collections import defaultdict
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 import qrcode
@@ -30,7 +29,6 @@ from channels.layers import get_channel_layer
 from .models import (
     CustomerFeedback,
     DiningTable,
-    LoyaltyMember,
     MenuItem,
     Order,
     OrderItem,
@@ -275,7 +273,7 @@ def bump_table_session_epoch(restaurant_slug, table_slug):
     return new_epoch
 
 
-def settle_table_orders_and_loyalty(restaurant, table, unpaid_orders, payment_method="CASH"):
+def settle_table_orders(restaurant, table, unpaid_orders, payment_method="CASH"):
     now_ts = timezone.now()
     for order in unpaid_orders:
         order.status = "PAID"
@@ -283,27 +281,6 @@ def settle_table_orders_and_loyalty(restaurant, table, unpaid_orders, payment_me
         if not order.payment_method:
             order.payment_method = payment_method
         order.save(update_fields=["status", "settled_at", "payment_method"])
-
-    # Award loyalty points (10 pts per ₹100 net food subtotal) & increment visit count
-    by_phone = defaultdict(list)
-    for order in unpaid_orders:
-        phone = normalize_phone(order.loyalty_phone)
-        if phone:
-            by_phone[phone].append(order)
-
-    for phone, phone_orders in by_phone.items():
-        net_spent = sum((order_net_subtotal(o) for o in phone_orders), Decimal("0.00"))
-        earned_pts = int((net_spent // Decimal("100")) * Decimal("10"))
-        member, _ = LoyaltyMember.objects.get_or_create(
-            restaurant=restaurant,
-            phone=phone,
-            defaults={"points_balance": 0, "total_points_earned": 0, "visit_count": 0, "total_spent": Decimal("0.00")},
-        )
-        member.points_balance = (member.points_balance or 0) + earned_pts
-        member.total_points_earned = (member.total_points_earned or 0) + earned_pts
-        member.visit_count = (member.visit_count or 0) + 1
-        member.total_spent = (member.total_spent or Decimal("0.00")) + net_spent
-        member.save(update_fields=["points_balance", "total_points_earned", "visit_count", "total_spent", "updated_at"])
 
     ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).update(is_resolved=True)
     table.status = "AVAILABLE"
@@ -497,6 +474,10 @@ def customer_menu(request, restro_slug, table_slug):
         if c_items:
             reg = sum((it.price for it in c_items), Decimal("0.00"))
             sav = max(Decimal("0.00"), reg - combo.combo_price)
+            payload_list = [
+                {"id": it.id, "name": it.name, "price": float(it.price), "qty": 1}
+                for it in c_items
+            ]
             promo_combos.append({
                 "id": combo.id,
                 "title": combo.title,
@@ -504,10 +485,7 @@ def customer_menu(request, restro_slug, table_slug):
                 "combo_price": combo.combo_price,
                 "regular_price": reg,
                 "savings": sav,
-                "items_payload": [
-                    {"id": it.id, "name": it.name, "price": float(it.price), "qty": 1}
-                    for it in c_items
-                ],
+                "items_payload": json.dumps(payload_list),
                 "item_names": ", ".join(it.name for it in c_items),
             })
 
@@ -544,16 +522,18 @@ def customer_checkout(request, restro_slug, table_slug):
     settled_grand = Decimal("0.00")
     settled_method = "UPI"
     settled_at = None
+    existing_feedback = None
 
     if not unpaid_orders:
         latest_paid = (
             table.orders.filter(restaurant=restaurant, status="PAID")
             .prefetch_related("items__menu_item")
-            .order_by("-created_at")
+            .order_by("-settled_at", "-created_at")
             .first()
         )
         if latest_paid:
-            cutoff = latest_paid.created_at - timezone.timedelta(hours=3)
+            anchor_dt = latest_paid.settled_at or latest_paid.created_at
+            cutoff = anchor_dt - timezone.timedelta(hours=3)
             settled_orders = list(
                 table.orders.filter(
                     restaurant=restaurant,
@@ -569,7 +549,23 @@ def customer_checkout(request, restro_slug, table_slug):
             settled_tip = sum((o.tip_amount for o in settled_orders), Decimal("0.00"))
             settled_grand = settled_subtotal + settled_gst + settled_tip
             settled_method = latest_paid.payment_method or "UPI"
-            settled_at = latest_paid.created_at
+            settled_at = anchor_dt
+
+            # Only show feedback submitted during this settled visit cycle (after the previous settlement)
+            previous_paid = (
+                table.orders.filter(restaurant=restaurant, status="PAID", id__lt=settled_orders[0].id)
+                .order_by("-settled_at", "-created_at")
+                .first()
+            ) if settled_orders else None
+            fb_qs = CustomerFeedback.objects.filter(
+                restaurant=restaurant,
+                table=table,
+                created_at__gte=settled_orders[0].created_at,
+                created_at__lte=anchor_dt + timezone.timedelta(hours=2),
+            )
+            if previous_paid and previous_paid.settled_at:
+                fb_qs = fb_qs.filter(created_at__gt=previous_paid.settled_at)
+            existing_feedback = fb_qs.order_by("-created_at").first()
 
     subtotal = sum((order_net_subtotal(o) for o in unpaid_orders), Decimal("0.00"))
     discount_total = sum((o.discount_amount or Decimal("0.00") for o in unpaid_orders), Decimal("0.00"))
@@ -585,8 +581,6 @@ def customer_checkout(request, restro_slug, table_slug):
     if is_payment_pending:
         first_pending = next((o for o in unpaid_orders if o.status == "PAYMENT_PENDING"), None)
         pending_method = first_pending.payment_method if first_pending else "UPI"
-
-    existing_feedback = CustomerFeedback.objects.filter(restaurant=restaurant, table=table).order_by("-created_at").first()
 
     ctx = base_context(restaurant)
     ctx.update({
@@ -614,36 +608,6 @@ def customer_checkout(request, restro_slug, table_slug):
         "existing_feedback": existing_feedback,
     })
     return render(request, "customer/checkout.html", ctx)
-
-
-@require_POST
-def api_loyalty_lookup(request, restro_slug):
-    restaurant = get_restaurant_or_404(restro_slug)
-    data = parse_json_body(request)
-    if data is None:
-        return JsonResponse({"error": "Invalid JSON payload."}, status=400)
-    phone = normalize_phone(data.get("phone", ""))
-    if len(phone) < 7:
-        return JsonResponse({"error": "Enter a valid mobile number."}, status=400)
-    member = LoyaltyMember.objects.filter(restaurant=restaurant, phone=phone).first()
-    if not member:
-        return JsonResponse({
-            "ok": True,
-            "found": False,
-            "phone": phone,
-            "points": 0,
-            "visits": 0,
-            "max_discount": 0.0,
-        })
-    max_disc = min(Decimal(member.points_balance), Decimal("500.00"))
-    return JsonResponse({
-        "ok": True,
-        "found": True,
-        "phone": phone,
-        "points": member.points_balance,
-        "visits": member.visit_count,
-        "max_discount": float(max_disc),
-    })
 
 
 @require_POST
@@ -973,7 +937,6 @@ def api_place_order(request, restro_slug, table_slug):
             order.delete()
             return JsonResponse({"error": "No valid menu items in cart."}, status=400)
 
-        # Server-side combo discount check if matching individual items were added without combo_id
         if combo_discount == Decimal("0.00"):
             remaining_ids = list(ordered_item_ids_for_combo)
             for combo in combo_map.values():
@@ -1240,8 +1203,6 @@ def api_complete_payment(request, restro_slug, table_slug):
     method = str(data.get("payment_method", "UPI")).upper()
     if method not in {"UPI", "CARD", "CASH", "RAZORPAY"}:
         method = "UPI"
-    loyalty_phone = normalize_phone(data.get("loyalty_phone", ""))
-    redeem_points = safe_int(data.get("redeem_points", 0), default=0, min_val=0, max_val=500)
 
     if data.get("preview_only"):
         with transaction.atomic():
@@ -1252,11 +1213,7 @@ def api_complete_payment(request, restro_slug, table_slug):
             for idx, order in enumerate(unpaid):
                 order.split_count = split_count
                 order.tip_amount = tip if idx == 0 else Decimal("0.00")
-                update_fields = ["split_count", "tip_amount"]
-                if loyalty_phone:
-                    order.loyalty_phone = loyalty_phone
-                    update_fields.append("loyalty_phone")
-                order.save(update_fields=update_fields)
+                order.save(update_fields=["split_count", "tip_amount"])
 
         broadcast_live(restaurant.slug, {
             "event": "BILL_UPDATED",
@@ -1284,28 +1241,12 @@ def api_complete_payment(request, restro_slug, table_slug):
                 status=403,
             )
 
-        # Apply loyalty points redemption if requested & valid
-        pts_applied = 0
-        if loyalty_phone:
-            member = LoyaltyMember.objects.select_for_update().filter(restaurant=restaurant, phone=loyalty_phone).first()
-            if member and redeem_points > 0 and member.points_balance >= redeem_points:
-                max_redeemable = int(sum((order_net_subtotal(o) for o in unpaid), Decimal("0.00")))
-                pts_applied = min(redeem_points, member.points_balance, max_redeemable)
-                if pts_applied > 0:
-                    member.points_balance -= pts_applied
-                    member.save(update_fields=["points_balance", "updated_at"])
-
         for idx, order in enumerate(unpaid):
             order.status = "PAYMENT_PENDING"
             order.payment_method = method
             order.split_count = split_count
             order.tip_amount = tip if idx == 0 else Decimal("0.00")
-            if loyalty_phone:
-                order.loyalty_phone = loyalty_phone
-            if idx == 0 and pts_applied > 0:
-                order.discount_amount = (order.discount_amount or Decimal("0.00")) + Decimal(pts_applied)
-                order.loyalty_points_redeemed = pts_applied
-            order.save(update_fields=["status", "payment_method", "split_count", "tip_amount", "loyalty_phone", "discount_amount", "loyalty_points_redeemed"])
+            order.save(update_fields=["status", "payment_method", "split_count", "tip_amount"])
 
         table.status = "BILL"
         table.save(update_fields=["status"])
@@ -1320,7 +1261,7 @@ def api_complete_payment(request, restro_slug, table_slug):
         "table": table.number,
         "status": "BILL",
     })
-    return JsonResponse({"ok": True, "pending_verification": True, "points_redeemed": pts_applied})
+    return JsonResponse({"ok": True, "pending_verification": True})
 
 
 @require_POST
@@ -1349,17 +1290,8 @@ def api_razorpay_create_order(request, restro_slug, table_slug):
 
     tip = safe_decimal(data.get("tip", 0), default=Decimal("0.00"), min_val=Decimal("0.00"), max_val=Decimal("50000.00"))
     split_count = safe_int(data.get("split_count", 1), default=1, min_val=1, max_val=50)
-    loyalty_phone = normalize_phone(data.get("loyalty_phone", ""))
-    redeem_points = safe_int(data.get("redeem_points", 0), default=0, min_val=0, max_val=500)
 
     subtotal = sum((order_net_subtotal(o) for o in unpaid), Decimal("0.00"))
-    pts_applied = 0
-    if loyalty_phone and redeem_points > 0:
-        member = LoyaltyMember.objects.filter(restaurant=restaurant, phone=loyalty_phone).first()
-        if member and member.points_balance >= redeem_points:
-            pts_applied = min(redeem_points, member.points_balance, int(subtotal))
-            subtotal = max(Decimal("0.00"), subtotal - Decimal(pts_applied))
-
     gst_amount = compute_gst_amount(subtotal, restaurant)
     grand_total = subtotal + gst_amount + tip
 
@@ -1405,23 +1337,10 @@ def api_razorpay_create_order(request, restro_slug, table_slug):
     with transaction.atomic():
         locked_table = get_object_or_404(DiningTable.objects.select_for_update(), id=table.id, restaurant=restaurant)
         locked_unpaid = list(locked_table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
-        actual_pts = 0
-        if loyalty_phone and pts_applied > 0:
-            member = LoyaltyMember.objects.select_for_update().filter(restaurant=restaurant, phone=loyalty_phone).first()
-            if member and member.points_balance >= pts_applied:
-                member.points_balance -= pts_applied
-                member.save(update_fields=["points_balance", "updated_at"])
-                actual_pts = pts_applied
-
         for idx, order in enumerate(locked_unpaid):
             order.split_count = split_count
             order.tip_amount = tip if idx == 0 else Decimal("0.00")
-            if loyalty_phone:
-                order.loyalty_phone = loyalty_phone
-            if idx == 0 and actual_pts > 0:
-                order.discount_amount = (order.discount_amount or Decimal("0.00")) + Decimal(actual_pts)
-                order.loyalty_points_redeemed = actual_pts
-            order.save(update_fields=["split_count", "tip_amount", "loyalty_phone", "discount_amount", "loyalty_points_redeemed"])
+            order.save(update_fields=["split_count", "tip_amount"])
 
     return JsonResponse({
         "ok": True,
@@ -1471,7 +1390,7 @@ def api_razorpay_verify(request, restro_slug, table_slug):
         table_number = table.number
         unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
         if unpaid:
-            suggested_guest = settle_table_orders_and_loyalty(restaurant, table, unpaid, payment_method="RAZORPAY")
+            suggested_guest = settle_table_orders(restaurant, table, unpaid, payment_method="RAZORPAY")
             settled_now = True
 
     if settled_now:
@@ -1728,7 +1647,7 @@ def manager_dashboard(request, restro_slug):
                 unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update())
                 if unpaid_orders:
                     first_method = unpaid_orders[0].payment_method or "CASH"
-                    suggested_guest = settle_table_orders_and_loyalty(restaurant, table, unpaid_orders, payment_method=first_method)
+                    suggested_guest = settle_table_orders(restaurant, table, unpaid_orders, payment_method=first_method)
                     settled_now = True
 
             if settled_now:
@@ -1832,7 +1751,6 @@ def manager_dashboard(request, restro_slug):
         else Decimal("0.00")
     )
 
-    # Upsell revenue & dish-level analytics for selected month
     upsell_revenue = Decimal("0.00")
     dish_stats_map = {
         m.id: {"id": m.id, "name": m.name, "category": m.category, "qty": 0, "revenue": Decimal("0.00")}
@@ -1894,10 +1812,6 @@ def manager_dashboard(request, restro_slug):
     avg_rating_val = feedback_qs.aggregate(avg_r=Avg("rating"))["avg_r"]
     avg_rating = round(float(avg_rating_val), 1) if avg_rating_val is not None else None
     recent_feedback = list(feedback_qs[:8])
-
-    loyalty_members = list(LoyaltyMember.objects.filter(restaurant=restaurant)[:10])
-    total_loyalty_members = LoyaltyMember.objects.filter(restaurant=restaurant).count()
-    repeat_loyalty_members = LoyaltyMember.objects.filter(restaurant=restaurant, visit_count__gte=2).count()
     promo_combos = list(PromoCombo.objects.filter(restaurant=restaurant).prefetch_related("items"))
 
     ctx = base_context(restaurant)
@@ -1925,9 +1839,6 @@ def manager_dashboard(request, restro_slug):
         "avg_rating": avg_rating,
         "feedback_count": feedback_qs.count(),
         "recent_feedback": recent_feedback,
-        "loyalty_members": loyalty_members,
-        "total_loyalty_members": total_loyalty_members,
-        "repeat_loyalty_members": repeat_loyalty_members,
         "promo_combos": promo_combos,
         "upi_total": upi_total,
         "card_total": card_total,

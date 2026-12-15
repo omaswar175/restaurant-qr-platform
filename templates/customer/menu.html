@@ -582,9 +582,10 @@
             <button type="button"
                     class="btn-combo-add"
                     data-combo-id="{{ combo.id }}"
-                    data-combo-title="{{ combo.title|escapejs }}"
+                    data-combo-title="{{ combo.title }}"
                     data-combo-price="{{ combo.combo_price }}"
-                    onclick='addComboToCart({{ combo.items_payload|safe }}, this.dataset.comboId, this.dataset.comboTitle, this.dataset.comboPrice)'>+ Add Combo</button>
+                    data-combo-items="{{ combo.items_payload }}"
+                    onclick="addComboFromButton(this)">+ Add Combo</button>
         </div>
         {% endfor %}
     </section>
@@ -853,36 +854,56 @@ function applySettledSessionState() {
 }
 document.addEventListener("DOMContentLoaded", applySettledSessionState);
 
-window.addComboToCart = function (comboItems, comboId, comboTitle, comboPrice) {
+window.addComboFromButton = function (btn) {
+    if (!btn) return;
     if (window.__SESSION_SETTLED__) {
         alert("This table's bill is settled. Previous session cannot place new orders.");
         return;
     }
-    if (!Array.isArray(comboItems) || comboItems.length === 0 || typeof addToCart !== "function") return;
+    let comboItems = [];
+    try {
+        comboItems = JSON.parse(btn.dataset.comboItems || "[]");
+    } catch (e) {
+        alert("Could not read combo items.");
+        return;
+    }
+    if (!Array.isArray(comboItems) || comboItems.length === 0) {
+        alert("This combo has no dishes configured.");
+        return;
+    }
+    if (typeof window.addToCart !== "function") {
+        alert("Cart script is not ready. Please refresh the page.");
+        return;
+    }
 
-    const numericComboId = parseInt(comboId, 10) || 0;
-    const numericComboPrice = parseFloat(comboPrice) || 0;
-    const comboLabel = comboTitle || "Chef Combo";
+    const numericComboId = parseInt(btn.dataset.comboId, 10) || 0;
+    const numericComboPrice = parseFloat(btn.dataset.comboPrice) || 0;
+    const comboLabel = btn.dataset.comboTitle || "Chef Combo";
 
     if (numericComboId > 0) {
-        addToCart(`combo_${numericComboId}`, `Combo: ${comboLabel}`, numericComboPrice || comboItems.reduce((s, x) => s + (parseFloat(x.price) || 0), 0), {
-            isUpsell: false,
-            type: "combo",
-            comboId: numericComboId,
-            comboTitle: comboLabel,
-            comboItems: comboItems
-        });
+        window.addToCart(
+            `combo_${numericComboId}`,
+            `Combo: ${comboLabel}`,
+            numericComboPrice || comboItems.reduce((s, x) => s + (parseFloat(x.price) || 0), 0),
+            {
+                isUpsell: false,
+                type: "combo",
+                comboId: numericComboId,
+                comboTitle: comboLabel,
+                comboItems: comboItems
+            }
+        );
     } else {
         comboItems.forEach(it => {
             if (it && it.id) {
-                addToCart(it.id, it.name, it.price, { isUpsell: false });
+                window.addToCart(it.id, it.name, it.price, { isUpsell: false });
             }
         });
     }
 
     const cartBar = document.getElementById("cartBar");
     if (cartBar) cartBar.classList.remove("hidden");
-    if (typeof toggleCartDrawer === "function") toggleCartDrawer(true);
+    if (typeof window.toggleCartDrawer === "function") window.toggleCartDrawer(true);
 };
 
 window.addDishWithExtras = function (itemId, name, basePrice) {
@@ -1079,7 +1100,6 @@ window.filterMenu = function (category, btn) {
     };
 })();
 
-// SOLO 3-GAME PLAY HUB
 let loungeLang = "EN";
 
 function toggleLoungeLang() {

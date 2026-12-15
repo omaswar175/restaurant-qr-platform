@@ -41,15 +41,6 @@
         flex-wrap: wrap;
         gap: 6px;
     }
-    .loyalty-box {
-        background: #f0fdf4;
-        border: 1px solid #86efac;
-        border-radius: 12px;
-        padding: 12px;
-        margin-bottom: 14px;
-        color: #064e3b;
-        font-size: 0.86rem;
-    }
     .upi-box {
         background: #f8fafc;
         border: 1px dashed #94a3b8;
@@ -154,10 +145,12 @@
             <p>No unpaid orders for this table.</p>
         {% endfor %}
         <hr>
-        <div id="savingsSummaryRow" class="bill-row" style="color:#059669; font-weight:700; {% if discount_total <= 0 %}display:none;{% endif %}">
-            <span>Combo / Loyalty Savings</span>
-            <span id="savingsAmountDisplay" data-base-discount="{{ discount_total }}">-₹{{ discount_total }}</span>
+        {% if discount_total > 0 %}
+        <div class="bill-row" style="color:#059669; font-weight:700;">
+            <span>Combo Savings</span>
+            <span>-₹{{ discount_total }}</span>
         </div>
+        {% endif %}
         <div class="bill-row">
             <span>Food & Add-ons Subtotal</span>
             <span id="baseSubtotal" data-amount="{{ subtotal }}">₹{{ subtotal }}</span>
@@ -178,24 +171,6 @@
 
     <section class="bill-card" id="paymentSection">
         {% if orders %}
-        <div class="loyalty-box">
-            <div style="font-weight:800; margin-bottom:6px;">🎁 Loyalty Points (Earn 10 pts / ₹100 • 1 pt = ₹1 off)</div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <input type="tel" id="loyaltyPhoneInput" placeholder="Mobile number (e.g. 9876543210)"
-                       style="flex:1; min-width:150px; padding:7px 10px; border-radius:8px; border:1px solid #86efac; font-weight:700;">
-                <button type="button" onclick="lookupLoyaltyPoints()" style="background:#059669; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-weight:800; cursor:pointer;">
-                    Check Points
-                </button>
-            </div>
-            <div id="loyaltyStatusText" style="margin-top:6px; font-size:0.8rem; font-weight:700;"></div>
-            <div id="loyaltyRedeemRow" style="display:none; margin-top:6px; align-items:center; gap:8px;">
-                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
-                    <input type="checkbox" id="redeemPointsCheckbox" onchange="updateCheckoutUI(false)">
-                    <span>Redeem <strong id="redeemablePtsLabel">0</strong> pts (-₹<span id="redeemableDiscLabel">0</span>)</span>
-                </label>
-            </div>
-        </div>
-
         <h3>Split Bill & Tip</h3>
         <label style="display:block; margin-bottom:12px;">
             <span style="font-weight:700; font-size:0.9rem;">Split Equally Between (Number of People):</span>
@@ -368,7 +343,7 @@
 
 {% block extra_js %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script src="{% static 'js/cart.js' %}?v=7"></script>
+<script src="{% static 'js/cart.js' %}?v=8"></script>
 <script>
     const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
@@ -380,7 +355,6 @@
     const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t${TABLE_NUM}`;
     const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
     let currentTip = 0;
-    let loyaltyDiscount = 0;
     let selectedStar = 5;
     let previewSyncTimer = null;
 
@@ -411,49 +385,6 @@
         if (input && input.value) return input.value;
         const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
         return match ? decodeURIComponent(match[1]) : "";
-    }
-
-    function getLoyaltyPayload() {
-        const phone = (document.getElementById("loyaltyPhoneInput")?.value || "").replace(/\D/g, "").slice(0, 15);
-        const cb = document.getElementById("redeemPointsCheckbox");
-        const pts = cb && cb.checked && loyaltyDiscount > 0 ? Math.round(loyaltyDiscount) : 0;
-        return { loyalty_phone: phone, redeem_points: pts };
-    }
-
-    async function lookupLoyaltyPoints() {
-        const phone = (document.getElementById("loyaltyPhoneInput")?.value || "").trim();
-        const statusEl = document.getElementById("loyaltyStatusText");
-        const redeemRow = document.getElementById("loyaltyRedeemRow");
-        if (!phone) return;
-        try {
-            const res = await fetch(`/${RESTRO_SLUG}/api/loyalty/lookup/`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() },
-                body: JSON.stringify({ phone }),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data.ok) {
-                if (statusEl) statusEl.textContent = data.error || "Could not check points.";
-                return;
-            }
-            if (!data.found) {
-                loyaltyDiscount = 0;
-                if (redeemRow) redeemRow.style.display = "none";
-                if (statusEl) statusEl.textContent = `New guest! You'll earn points on ${data.phone} after settlement.`;
-                updateCheckoutUI(false);
-                return;
-            }
-            const maxDisc = Math.min(data.max_discount || 0, INITIAL_STATE.subtotalNum);
-            loyaltyDiscount = Math.floor(maxDisc);
-            if (statusEl) statusEl.textContent = `Welcome back! ${data.points} pts available (${data.visits} visit(s)).`;
-            if (redeemRow && loyaltyDiscount > 0) {
-                redeemRow.style.display = "flex";
-                document.getElementById("redeemablePtsLabel").textContent = loyaltyDiscount;
-                document.getElementById("redeemableDiscLabel").textContent = loyaltyDiscount.toFixed(0);
-            } else if (redeemRow) {
-                redeemRow.style.display = "none";
-            }
-        } catch (e) {}
     }
 
     function selectStar(starVal, btn) {
@@ -590,31 +521,7 @@
             syncPreviewToManager();
         }
 
-        const baseSub = parseFloat(document.getElementById("baseSubtotal")?.dataset.amount || "0") || 0;
-        const baseDiscount = parseFloat(document.getElementById("savingsAmountDisplay")?.dataset.baseDiscount || "0") || 0;
-        const redeemChecked = Boolean(document.getElementById("redeemPointsCheckbox")?.checked);
-        const appliedPtsDisc = redeemChecked ? Math.min(loyaltyDiscount, baseSub) : 0;
-        const adjSub = Math.max(0, baseSub - appliedPtsDisc);
-        const adjGst = GST_RATE > 0 ? Math.round(adjSub * GST_RATE) / 100 : 0;
-        const billWithGst = adjSub + adjGst;
-
-        const subtotalEl = document.getElementById("baseSubtotal");
-        if (subtotalEl) subtotalEl.textContent = `₹${adjSub.toFixed(2)}`;
-
-        const gstEl = document.getElementById("gstAmountDisplay");
-        if (gstEl && GST_RATE > 0) gstEl.textContent = `₹${adjGst.toFixed(2)}`;
-
-        const billGstEl = document.getElementById("billWithGstDisplay");
-        if (billGstEl) billGstEl.textContent = `₹${billWithGst.toFixed(2)}`;
-
-        const totalSavings = baseDiscount + appliedPtsDisc;
-        const savingsRow = document.getElementById("savingsSummaryRow");
-        const savingsAmountEl = document.getElementById("savingsAmountDisplay");
-        if (savingsRow && savingsAmountEl) {
-            savingsRow.style.display = totalSavings > 0 ? "flex" : "none";
-            savingsAmountEl.textContent = `-₹${totalSavings.toFixed(2)}`;
-        }
-
+        const billWithGst = parseFloat(document.getElementById("billWithGstDisplay")?.dataset.billGst || "0") || 0;
         const splitInput = document.getElementById("splitCount");
         if (!splitInput) return;
 
@@ -670,7 +577,6 @@
                 body: JSON.stringify({
                     tip: currentTip,
                     split_count: splitCount,
-                    ...getLoyaltyPayload(),
                 }),
             });
 
@@ -764,7 +670,6 @@
                     tip: currentTip,
                     split_count: splitCount,
                     payment_method: method,
-                    ...getLoyaltyPayload(),
                 }),
             });
 
