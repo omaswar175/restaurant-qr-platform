@@ -13,22 +13,25 @@ import urllib.error
 import urllib.request
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
+
 import qrcode
 import qrcode.image.svg
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Avg, ProtectedError
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import render, get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from asgiref.sync import async_to_sync
-from channels.layers import get_channel_layer
+
 from .models import (
     CustomerFeedback,
     DiningTable,
+    LoyaltyMember,
     MenuItem,
     Order,
     OrderItem,
@@ -150,6 +153,19 @@ def order_net_subtotal(order):
     return max(Decimal("0.00"), raw - disc)
 
 
+def recalculate_order_total(order, items=None):
+    if items is None:
+        items = list(order.items.select_related("menu_item").all())
+    new_total = sum((it.subtotal() for it in items), Decimal("0.00"))
+    discount = order.discount_amount or Decimal("0.00")
+    if discount >= new_total:
+        discount = max(Decimal("0.00"), new_total - Decimal("1.00")) if new_total > Decimal("1.00") else Decimal("0.00")
+    order.total_amount = new_total
+    order.discount_amount = discount
+    order.save(update_fields=["total_amount", "discount_amount"])
+    return new_total
+
+
 def _send_channel_payload(restro_slug, payload):
     try:
         channel_layer = get_channel_layer()
@@ -164,6 +180,14 @@ def _send_channel_payload(restro_slug, payload):
 
 def broadcast_live(restro_slug, payload):
     threading.Thread(target=_send_channel_payload, args=(restro_slug, payload), daemon=True).start()
+
+
+def broadcast_after_commit(restro_slug, payload):
+    conn = transaction.get_connection()
+    if conn.in_atomic_block:
+        transaction.on_commit(lambda: broadcast_live(restro_slug, payload))
+    else:
+        broadcast_live(restro_slug, payload)
 
 
 def parse_customizations_input(raw_value):
@@ -273,14 +297,52 @@ def bump_table_session_epoch(restaurant_slug, table_slug):
     return new_epoch
 
 
-def settle_table_orders(restaurant, table, unpaid_orders, payment_method="CASH"):
+def record_loyalty_settlement(restaurant, orders):
+    spend_by_phone = {}
+    for order in orders:
+        phone = normalize_phone(order.loyalty_phone)
+        if not phone:
+            continue
+        net_sub = order_net_subtotal(order)
+        order_total = net_sub + compute_gst_amount(net_sub, restaurant) + (order.tip_amount or Decimal("0.00"))
+        spend_by_phone[phone] = spend_by_phone.get(phone, Decimal("0.00")) + order_total
+
+    for phone, spent in spend_by_phone.items():
+        earned_points = int((spent // Decimal("10.00")))
+        member, created = LoyaltyMember.objects.select_for_update().get_or_create(
+            restaurant=restaurant,
+            phone=phone,
+            defaults={
+                "points_balance": earned_points,
+                "total_points_earned": earned_points,
+                "visit_count": 1,
+                "total_spent": spent,
+            },
+        )
+        if not created:
+            member.visit_count = (member.visit_count or 0) + 1
+            member.total_spent = (member.total_spent or Decimal("0.00")) + spent
+            member.points_balance = (member.points_balance or 0) + earned_points
+            member.total_points_earned = (member.total_points_earned or 0) + earned_points
+            member.save(update_fields=["visit_count", "total_spent", "points_balance", "total_points_earned", "updated_at"])
+
+
+def settle_table_orders(restaurant, table, unpaid_orders, payment_method="CASH", payment_ref=None):
     now_ts = timezone.now()
+    has_rzp_field = any(f.name == "razorpay_payment_id" for f in Order._meta.fields)
     for order in unpaid_orders:
         order.status = "PAID"
         order.settled_at = now_ts
+        update_fields = ["status", "settled_at"]
         if not order.payment_method:
             order.payment_method = payment_method
-        order.save(update_fields=["status", "settled_at", "payment_method"])
+            update_fields.append("payment_method")
+        if has_rzp_field and payment_ref and not getattr(order, "razorpay_payment_id", None):
+            setattr(order, "razorpay_payment_id", payment_ref)
+            update_fields.append("razorpay_payment_id")
+        order.save(update_fields=update_fields)
+
+    record_loyalty_settlement(restaurant, unpaid_orders)
 
     ServiceAlert.objects.filter(restaurant=restaurant, table=table, is_resolved=False).update(is_resolved=True)
     table.status = "AVAILABLE"
@@ -406,19 +468,20 @@ def customer_waitlist(request, restro_slug):
                 request.session[session_key] = existing_dup.id
                 return redirect("customer_waitlist", restro_slug=restaurant.slug)
 
-            entry = WaitlistEntry.objects.create(
-                restaurant=restaurant,
-                guest_name=guest_name,
-                phone=phone,
-                party_size=party_size,
-            )
+            with transaction.atomic():
+                entry = WaitlistEntry.objects.create(
+                    restaurant=restaurant,
+                    guest_name=guest_name,
+                    phone=phone,
+                    party_size=party_size,
+                )
+                broadcast_after_commit(restaurant.slug, {
+                    "event": "WAITLIST_UPDATE",
+                    "action": "ADDED",
+                    "guest": entry.guest_name,
+                    "party_size": entry.party_size,
+                })
             request.session[session_key] = entry.id
-            broadcast_live(restaurant.slug, {
-                "event": "WAITLIST_UPDATE",
-                "action": "ADDED",
-                "guest": entry.guest_name,
-                "party_size": entry.party_size,
-            })
             return redirect("customer_waitlist", restro_slug=restaurant.slug)
 
     if session_ticket_id:
@@ -551,7 +614,6 @@ def customer_checkout(request, restro_slug, table_slug):
             settled_method = latest_paid.payment_method or "UPI"
             settled_at = anchor_dt
 
-            # Only show feedback submitted during this settled visit cycle (after the previous settlement)
             previous_paid = (
                 table.orders.filter(restaurant=restaurant, status="PAID", id__lt=settled_orders[0].id)
                 .order_by("-settled_at", "-created_at")
@@ -572,7 +634,7 @@ def customer_checkout(request, restro_slug, table_slug):
     gst_amount = compute_gst_amount(subtotal, restaurant)
     bill_with_gst = subtotal + gst_amount
     tip_total = sum((o.tip_amount for o in unpaid_orders), Decimal("0.00"))
-    has_unserved = any(o.status in ("PENDING", "PREPARING") for o in unpaid_orders)
+    has_unserved = any(o.status in ("PENDING", "PREPARING", "READY") for o in unpaid_orders)
     is_payment_pending = bool(unpaid_orders) and any(o.status == "PAYMENT_PENDING" for o in unpaid_orders)
     is_bill_approved = bool(unpaid_orders) and all(o.bill_approved for o in unpaid_orders)
     can_pay = bool(unpaid_orders) and not has_unserved and is_bill_approved and not is_payment_pending
@@ -610,6 +672,53 @@ def customer_checkout(request, restro_slug, table_slug):
     return render(request, "customer/checkout.html", ctx)
 
 
+def api_loyalty_lookup(request, restro_slug):
+    restaurant = get_restaurant_or_404(restro_slug)
+    if is_rate_limited(request, f"loyalty_lookup:{restaurant.slug}", limit=20, window_secs=60):
+        return JsonResponse({"error": "Too many lookup requests. Please try again shortly."}, status=429)
+
+    raw_phone = request.GET.get("phone") or (
+        (parse_json_body(request) or {}).get("phone") if request.method == "POST" else ""
+    )
+    phone = normalize_phone(raw_phone)
+    if not phone or len(phone) < 7:
+        return JsonResponse({"error": "Please provide a valid phone number."}, status=400)
+
+    suffix = phone[-10:]
+    member = (
+        LoyaltyMember.objects.filter(restaurant=restaurant, phone=phone).first()
+        or LoyaltyMember.objects.filter(restaurant=restaurant, phone__endswith=suffix).first()
+    )
+
+    if member is not None:
+        return JsonResponse({
+            "found": True,
+            "phone": member.phone,
+            "guest_name": member.guest_name or "",
+            "points_balance": member.points_balance,
+            "total_points_earned": member.total_points_earned,
+            "visit_count": member.visit_count,
+            "total_spent": f"{(member.total_spent or Decimal('0.00')):.2f}",
+        })
+
+    visits_count = WaitlistEntry.objects.filter(restaurant=restaurant, phone__endswith=suffix).count()
+    latest_guest = (
+        WaitlistEntry.objects.filter(restaurant=restaurant, phone__endswith=suffix)
+        .order_by("-created_at")
+        .values_list("guest_name", flat=True)
+        .first()
+    )
+    return JsonResponse({
+        "found": visits_count > 0,
+        "phone": phone,
+        "guest_name": latest_guest or "",
+        "points_balance": 0,
+        "total_points_earned": 0,
+        "visit_count": visits_count,
+        "total_spent": "0.00",
+    })
+
+
 @require_POST
 def api_submit_feedback(request, restro_slug, table_slug):
     restaurant = get_restaurant_or_404(restro_slug)
@@ -625,21 +734,22 @@ def api_submit_feedback(request, restro_slug, table_slug):
         issue_tag = "NONE"
     comment = str(data.get("comment", "")).strip()[:300]
 
-    fb = CustomerFeedback.objects.create(
-        restaurant=restaurant,
-        table=table,
-        rating=rating,
-        issue_tag=issue_tag,
-        comment=comment,
-    )
-    if rating <= 3 or issue_tag != "NONE":
-        broadcast_live(restaurant.slug, {
-            "event": "CUSTOMER_FEEDBACK",
-            "table": table.number,
-            "rating": rating,
-            "issue_tag": fb.get_issue_tag_display(),
-            "comment": comment,
-        })
+    with transaction.atomic():
+        fb = CustomerFeedback.objects.create(
+            restaurant=restaurant,
+            table=table,
+            rating=rating,
+            issue_tag=issue_tag,
+            comment=comment,
+        )
+        if rating <= 3 or issue_tag != "NONE":
+            broadcast_after_commit(restaurant.slug, {
+                "event": "CUSTOMER_FEEDBACK",
+                "table": table.number,
+                "rating": rating,
+                "issue_tag": fb.get_issue_tag_display(),
+                "comment": comment,
+            })
     return JsonResponse({"ok": True, "rating": rating, "issue_tag": fb.get_issue_tag_display()})
 
 
@@ -666,19 +776,20 @@ def staff_floor_map(request, restro_slug):
             party_size = safe_int(request.POST.get("party_size"), default=4, min_val=1, max_val=20)
             notes = request.POST.get("notes", "").strip()[:150]
             if guest_name:
-                entry = WaitlistEntry.objects.create(
-                    restaurant=restaurant,
-                    guest_name=guest_name,
-                    phone=phone,
-                    party_size=party_size,
-                    notes=notes,
-                )
-                broadcast_live(restaurant.slug, {
-                    "event": "WAITLIST_UPDATE",
-                    "action": "ADDED",
-                    "guest": entry.guest_name,
-                    "party_size": entry.party_size,
-                })
+                with transaction.atomic():
+                    entry = WaitlistEntry.objects.create(
+                        restaurant=restaurant,
+                        guest_name=guest_name,
+                        phone=phone,
+                        party_size=party_size,
+                        notes=notes,
+                    )
+                    broadcast_after_commit(restaurant.slug, {
+                        "event": "WAITLIST_UPDATE",
+                        "action": "ADDED",
+                        "guest": entry.guest_name,
+                        "party_size": entry.party_size,
+                    })
             return redirect("staff_floor_map", restro_slug=restaurant.slug)
 
         elif action == "seat_waitlist":
@@ -697,26 +808,27 @@ def staff_floor_map(request, restro_slug):
 
                     table.status = "ORDERING"
                     table.save(update_fields=["status"])
-                broadcast_live(restaurant.slug, {
-                    "event": "TABLE_UPDATE",
-                    "table": table.number,
-                    "status": "ORDERING",
-                })
-                broadcast_live(restaurant.slug, {"event": "WAITLIST_UPDATE", "action": "SEATED"})
+                    broadcast_after_commit(restaurant.slug, {
+                        "event": "TABLE_UPDATE",
+                        "table": table.number,
+                        "status": "ORDERING",
+                    })
+                    broadcast_after_commit(restaurant.slug, {"event": "WAITLIST_UPDATE", "action": "SEATED"})
             return redirect("staff_floor_map", restro_slug=restaurant.slug)
 
         elif action == "cancel_waitlist":
             entry = get_object_or_404(WaitlistEntry, id=request.POST.get("entry_id"), restaurant=restaurant)
-            entry.status = "CANCELLED"
-            entry.save(update_fields=["status"])
-            broadcast_live(restaurant.slug, {"event": "WAITLIST_UPDATE", "action": "CANCELLED"})
+            with transaction.atomic():
+                entry.status = "CANCELLED"
+                entry.save(update_fields=["status"])
+                broadcast_after_commit(restaurant.slug, {"event": "WAITLIST_UPDATE", "action": "CANCELLED"})
             return redirect("staff_floor_map", restro_slug=restaurant.slug)
 
     tables = DiningTable.objects.filter(restaurant=restaurant)
     available_tables = tables.filter(status="AVAILABLE")
     waitlist = WaitlistEntry.objects.filter(restaurant=restaurant, status="WAITING").order_by("created_at", "id")
     alerts = ServiceAlert.objects.filter(restaurant=restaurant, is_resolved=False).select_related("table")
-    paid_orders = Order.objects.filter(restaurant=restaurant, status="PAID")
+    paid_orders = list(Order.objects.filter(restaurant=restaurant, status="PAID"))
     total_revenue = sum(
         (order_net_subtotal(o) + compute_gst_amount(order_net_subtotal(o), restaurant) + o.tip_amount for o in paid_orders),
         Decimal("0.00"),
@@ -730,7 +842,7 @@ def staff_floor_map(request, restro_slug):
         "est_wait_mins": estimate_wait_minutes(tables),
         "alerts": alerts,
         "total_revenue": total_revenue,
-        "total_orders": Order.objects.filter(restaurant=restaurant).count(),
+        "total_orders": len(paid_orders),
     })
     return render(request, "staff/floor_map.html", ctx)
 
@@ -800,6 +912,7 @@ def api_place_order(request, restro_slug, table_slug):
     if not isinstance(items_data, list) or not items_data or len(items_data) > 100:
         return JsonResponse({"error": "Cart is empty or invalid."}, status=400)
 
+    loyalty_phone = normalize_phone(data.get("loyalty_phone") or data.get("phone"))
     allowed_spices = {"Mild", "Medium", "Spicy"}
     combo_map = {
         c.id: c
@@ -825,7 +938,13 @@ def api_place_order(request, restro_slug, table_slug):
             restaurant=restaurant,
             slug=table_slug,
         )
-        order = Order.objects.create(restaurant=restaurant, table=table, status="PENDING", bill_approved=False)
+        order = Order.objects.create(
+            restaurant=restaurant,
+            table=table,
+            status="PENDING",
+            bill_approved=False,
+            loyalty_phone=loyalty_phone,
+        )
         total = Decimal("0.00")
         combo_discount = Decimal("0.00")
         serialized_items = []
@@ -961,14 +1080,19 @@ def api_place_order(request, restro_slug, table_slug):
             table.status = "ORDERING"
             table.save(update_fields=["status"])
 
-    broadcast_live(restaurant.slug, {
-        "event": "NEW_ORDER",
-        "order_id": order.id,
-        "token_number": order.token_number,
-        "table": table.number,
-        "items": serialized_items,
-    })
-    broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": table.status})
+        broadcast_after_commit(restaurant.slug, {
+            "event": "NEW_ORDER",
+            "order_id": order.id,
+            "token_number": order.token_number,
+            "table": table.number,
+            "items": serialized_items,
+        })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": table.status,
+        })
+
     return JsonResponse({"ok": True, "order_id": order.id, "token_number": order.token_number})
 
 
@@ -998,13 +1122,13 @@ def api_call_waiter(request, restro_slug, table_slug):
         table.status = new_status
         table.save(update_fields=["status"])
 
-    broadcast_live(restaurant.slug, {
-        "event": "WAITER_ALERT",
-        "alert_id": alert.id,
-        "table": table.number,
-        "alert_type": alert.get_alert_type_display(),
-        "status": new_status,
-    })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "WAITER_ALERT",
+            "alert_id": alert.id,
+            "table": table.number,
+            "alert_type": alert.get_alert_type_display(),
+            "status": new_status,
+        })
     return JsonResponse({"ok": True})
 
 
@@ -1052,23 +1176,24 @@ def api_update_order_status(request, restro_slug, order_id):
         else:
             new_table_status = None
 
-    if new_table_status:
-        broadcast_live(restaurant.slug, {
-            "event": "TABLE_UPDATE",
+        if new_table_status:
+            broadcast_after_commit(restaurant.slug, {
+                "event": "TABLE_UPDATE",
+                "table": table.number,
+                "status": new_table_status,
+            })
+
+        broadcast_after_commit(restaurant.slug, {
+            "event": "ORDER_STATUS",
+            "order_id": order.id,
+            "token_number": order.token_number,
             "table": table.number,
-            "status": new_table_status,
+            "status": order.status,
+            "status_display": order.get_status_display(),
+            "estimated_mins": order.estimated_mins,
+            "prep_started_at": order.prep_started_at.isoformat() if order.prep_started_at else None,
         })
 
-    broadcast_live(restaurant.slug, {
-        "event": "ORDER_STATUS",
-        "order_id": order.id,
-        "token_number": order.token_number,
-        "table": table.number,
-        "status": order.status,
-        "status_display": order.get_status_display(),
-        "estimated_mins": order.estimated_mins,
-        "prep_started_at": order.prep_started_at.isoformat() if order.prep_started_at else None,
-    })
     return JsonResponse({
         "ok": True,
         "status": order.status,
@@ -1093,24 +1218,39 @@ def api_delete_order(request, restro_slug, order_id):
         table = DiningTable.objects.select_for_update().get(id=order.table.id)
         deleted_order_id = order.id
         deleted_token = order.token_number
+        deleted_tip = order.tip_amount or Decimal("0.00")
         order.delete()
+
+        if deleted_tip > Decimal("0.00"):
+            next_unpaid = (
+                table.orders.filter(restaurant=restaurant)
+                .exclude(status="PAID")
+                .select_for_update()
+                .order_by("created_at")
+                .first()
+            )
+            if next_unpaid:
+                next_unpaid.tip_amount = (next_unpaid.tip_amount or Decimal("0.00")) + deleted_tip
+                next_unpaid.save(update_fields=["tip_amount"])
+
         new_table_status = sync_table_status_from_orders(restaurant, table)
 
-    broadcast_live(restaurant.slug, {
-        "event": "ORDER_DELETED",
-        "order_id": deleted_order_id,
-        "token_number": deleted_token,
-        "table": table.number,
-    })
-    broadcast_live(restaurant.slug, {
-        "event": "BILL_UPDATED",
-        "table": table.number,
-    })
-    broadcast_live(restaurant.slug, {
-        "event": "TABLE_UPDATE",
-        "table": table.number,
-        "status": new_table_status,
-    })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "ORDER_DELETED",
+            "order_id": deleted_order_id,
+            "token_number": deleted_token,
+            "table": table.number,
+        })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "BILL_UPDATED",
+            "table": table.number,
+        })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": new_table_status,
+        })
+
     return JsonResponse({"ok": True, "order_deleted": True})
 
 
@@ -1139,30 +1279,29 @@ def api_delete_order_item(request, restro_slug, item_id):
             new_total = Decimal("0.00")
         else:
             order_deleted = False
-            new_total = sum((it.subtotal() for it in remaining_items), Decimal("0.00"))
-            order.total_amount = new_total
-            order.save(update_fields=["total_amount"])
+            new_total = recalculate_order_total(order, remaining_items)
 
         new_table_status = sync_table_status_from_orders(restaurant, table)
 
-    if order_deleted:
-        broadcast_live(restaurant.slug, {
-            "event": "ORDER_DELETED",
+        if order_deleted:
+            broadcast_after_commit(restaurant.slug, {
+                "event": "ORDER_DELETED",
+                "order_id": order_id,
+                "token_number": token_number,
+                "table": table.number,
+            })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "BILL_UPDATED",
+            "table": table.number,
             "order_id": order_id,
             "token_number": token_number,
-            "table": table.number,
         })
-    broadcast_live(restaurant.slug, {
-        "event": "BILL_UPDATED",
-        "table": table.number,
-        "order_id": order_id,
-        "token_number": token_number,
-    })
-    broadcast_live(restaurant.slug, {
-        "event": "TABLE_UPDATE",
-        "table": table.number,
-        "status": new_table_status,
-    })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": new_table_status,
+        })
+
     return JsonResponse({
         "ok": True,
         "order_deleted": order_deleted,
@@ -1186,8 +1325,12 @@ def api_resolve_alert(request, restro_slug, alert_id):
 
         table = DiningTable.objects.select_for_update().get(id=alert.table.id)
         restored_status = sync_table_status_from_orders(restaurant, table)
+        broadcast_after_commit(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": restored_status,
+        })
 
-    broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": restored_status})
     return JsonResponse({"ok": True})
 
 
@@ -1215,10 +1358,10 @@ def api_complete_payment(request, restro_slug, table_slug):
                 order.tip_amount = tip if idx == 0 else Decimal("0.00")
                 order.save(update_fields=["split_count", "tip_amount"])
 
-        broadcast_live(restaurant.slug, {
-            "event": "BILL_UPDATED",
-            "table": table.number,
-        })
+            broadcast_after_commit(restaurant.slug, {
+                "event": "BILL_UPDATED",
+                "table": table.number,
+            })
         return JsonResponse({"ok": True, "preview": True})
 
     if is_rate_limited(request, f"pay:{restaurant.slug}:{table_slug}", limit=6, window_secs=60):
@@ -1230,9 +1373,9 @@ def api_complete_payment(request, restro_slug, table_slug):
         if not unpaid:
             return JsonResponse({"error": "No unpaid orders to settle."}, status=400)
 
-        if any(o.status in ("PENDING", "PREPARING") for o in unpaid):
+        if any(o.status in ("PENDING", "PREPARING", "READY") for o in unpaid):
             return JsonResponse(
-                {"error": "Your order is still being prepared in the kitchen. Payment opens once your food is served."},
+                {"error": "Your order is still being prepared or hasn't been marked served yet."},
                 status=400,
             )
         if any(not o.bill_approved for o in unpaid):
@@ -1251,16 +1394,17 @@ def api_complete_payment(request, restro_slug, table_slug):
         table.status = "BILL"
         table.save(update_fields=["status"])
 
-    broadcast_live(restaurant.slug, {
-        "event": "PAYMENT_SUBMITTED",
-        "table": table.number,
-        "payment_method": method,
-    })
-    broadcast_live(restaurant.slug, {
-        "event": "TABLE_UPDATE",
-        "table": table.number,
-        "status": "BILL",
-    })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "PAYMENT_SUBMITTED",
+            "table": table.number,
+            "payment_method": method,
+        })
+        broadcast_after_commit(restaurant.slug, {
+            "event": "TABLE_UPDATE",
+            "table": table.number,
+            "status": "BILL",
+        })
+
     return JsonResponse({"ok": True, "pending_verification": True})
 
 
@@ -1279,8 +1423,8 @@ def api_razorpay_create_order(request, restro_slug, table_slug):
     if not unpaid:
         return JsonResponse({"error": "No unpaid orders for this table."}, status=400)
 
-    if any(o.status in ("PENDING", "PREPARING") for o in unpaid):
-        return JsonResponse({"error": "Your order is still in the kitchen."}, status=400)
+    if any(o.status in ("PENDING", "PREPARING", "READY") for o in unpaid):
+        return JsonResponse({"error": "Your order has not been served yet."}, status=400)
     if any(not o.bill_approved for o in unpaid):
         return JsonResponse({"error": "Waiting for manager to approve and open the bill."}, status=403)
 
@@ -1383,25 +1527,37 @@ def api_razorpay_verify(request, restro_slug, table_slug):
 
     settled_now = False
     table_number = None
-    suggested_guest = None
 
     with transaction.atomic():
         table = get_object_or_404(DiningTable.objects.select_for_update(), restaurant=restaurant, slug=table_slug)
         table_number = table.number
         unpaid = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update().order_by("created_at"))
         if unpaid:
-            suggested_guest = settle_table_orders(restaurant, table, unpaid, payment_method="RAZORPAY")
+            suggested_guest = settle_table_orders(
+                restaurant,
+                table,
+                unpaid,
+                payment_method="RAZORPAY",
+                payment_ref=rzp_payment_id,
+            )
             settled_now = True
+            logger.info(
+                "Razorpay payment %s (order %s) settled %s table %s",
+                rzp_payment_id,
+                rzp_order_id,
+                restaurant.slug,
+                table_number,
+            )
+            broadcast_after_commit(restaurant.slug, {
+                "event": "TABLE_UPDATE",
+                "table": table_number,
+                "status": "AVAILABLE",
+                "suggested_guest": suggested_guest,
+            })
+            broadcast_after_commit(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table_number})
 
     if settled_now:
         bump_table_session_epoch(restaurant.slug, table_slug)
-        broadcast_live(restaurant.slug, {
-            "event": "TABLE_UPDATE",
-            "table": table_number,
-            "status": "AVAILABLE",
-            "suggested_guest": suggested_guest,
-        })
-        broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table_number})
 
     return JsonResponse({"ok": True, "paid": True, "payment_id": rzp_payment_id})
 
@@ -1481,17 +1637,18 @@ def manager_dashboard(request, restro_slug):
             wifi_password = request.POST.get("wifi_password", "welcome2026").strip()[:60]
             if table_num > 0:
                 slug = f"t{table_num}"
-                DiningTable.objects.get_or_create(
-                    restaurant=restaurant,
-                    slug=slug,
-                    defaults={
-                        "number": table_num,
-                        "capacity": capacity,
-                        "wifi_ssid": wifi_ssid,
-                        "wifi_password": wifi_password,
-                    },
-                )
-                broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table_num, "status": "AVAILABLE"})
+                with transaction.atomic():
+                    DiningTable.objects.get_or_create(
+                        restaurant=restaurant,
+                        slug=slug,
+                        defaults={
+                            "number": table_num,
+                            "capacity": capacity,
+                            "wifi_ssid": wifi_ssid,
+                            "wifi_password": wifi_password,
+                        },
+                    )
+                    broadcast_after_commit(restaurant.slug, {"event": "TABLE_UPDATE", "table": table_num, "status": "AVAILABLE"})
                 message = f"Table {table_num} added with live QR code!"
 
         elif action == "add_menu":
@@ -1522,7 +1679,11 @@ def manager_dashboard(request, restro_slug):
                     is_featured=is_featured,
                     is_available=True,
                 )
-                upsell_ids = [safe_int(x, default=0) for x in request.POST.getlist("upsell_ids")]
+                upsell_ids = [
+                    safe_int(x, default=0)
+                    for x in request.POST.getlist("upsell_ids")
+                    if safe_int(x, default=0) != new_item.id
+                ]
                 if upsell_ids:
                     new_item.upsell_items.set(MenuItem.objects.filter(restaurant=restaurant, id__in=upsell_ids))
                 message = f"'{name}' added to the live menu!"
@@ -1572,16 +1733,14 @@ def manager_dashboard(request, restro_slug):
                 order_item.save(update_fields=["extra_charge"])
 
                 order = Order.objects.select_for_update().get(id=order_item.order.id)
-                new_total = sum((it.subtotal() for it in order.items.select_related("menu_item").all()), Decimal("0.00"))
-                order.total_amount = new_total
-                order.save(update_fields=["total_amount"])
+                recalculate_order_total(order)
 
-            broadcast_live(restaurant.slug, {
-                "event": "BILL_UPDATED",
-                "table": order.table.number,
-                "order_id": order.id,
-                "token_number": order.token_number,
-            })
+                broadcast_after_commit(restaurant.slug, {
+                    "event": "BILL_UPDATED",
+                    "table": order.table.number,
+                    "order_id": order.id,
+                    "token_number": order.token_number,
+                })
             message = f"Updated extra request charge to ₹{charge} on Table {order.table.number} (Order #{order.token_number})!"
 
         elif action == "manual_bill_override":
@@ -1601,12 +1760,12 @@ def manager_dashboard(request, restro_slug):
                         order.total_amount = target_subtotal if idx == 0 else Decimal("0.00")
                         order.discount_amount = Decimal("0.00")
                         order.save(update_fields=["total_amount", "discount_amount"])
+                    broadcast_after_commit(restaurant.slug, {
+                        "event": "BILL_UPDATED",
+                        "table": table.number,
+                    })
 
             if unpaid_orders:
-                broadcast_live(restaurant.slug, {
-                    "event": "BILL_UPDATED",
-                    "table": table.number,
-                })
                 message = f"Table {table.number} bill subtotal manually updated to ₹{target_subtotal} (+ {gst_rate}% GST)!"
 
         elif action == "approve_table_bill":
@@ -1635,13 +1794,13 @@ def manager_dashboard(request, restro_slug):
                     table.status = "BILL"
                     table.save(update_fields=["status"])
 
-            broadcast_live(restaurant.slug, {"event": "BILL_APPROVED", "table": table.number})
-            broadcast_live(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": "BILL"})
+                broadcast_after_commit(restaurant.slug, {"event": "BILL_APPROVED", "table": table.number})
+                broadcast_after_commit(restaurant.slug, {"event": "TABLE_UPDATE", "table": table.number, "status": "BILL"})
             message = f"Table {table.number} bill is now OPEN & unlocked for customer payment!"
 
         elif action == "confirm_table_payment":
             settled_now = False
-            suggested_guest = None
+            table_slug_settled = None
             with transaction.atomic():
                 table = get_object_or_404(DiningTable.objects.select_for_update(), id=request.POST.get("table_id"), restaurant=restaurant)
                 unpaid_orders = list(table.orders.filter(restaurant=restaurant).exclude(status="PAID").select_for_update())
@@ -1649,16 +1808,17 @@ def manager_dashboard(request, restro_slug):
                     first_method = unpaid_orders[0].payment_method or "CASH"
                     suggested_guest = settle_table_orders(restaurant, table, unpaid_orders, payment_method=first_method)
                     settled_now = True
+                    table_slug_settled = table.slug
+                    broadcast_after_commit(restaurant.slug, {
+                        "event": "TABLE_UPDATE",
+                        "table": table.number,
+                        "status": "AVAILABLE",
+                        "suggested_guest": suggested_guest,
+                    })
+                    broadcast_after_commit(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
 
-            if settled_now:
-                bump_table_session_epoch(restaurant.slug, table.slug)
-                broadcast_live(restaurant.slug, {
-                    "event": "TABLE_UPDATE",
-                    "table": table.number,
-                    "status": "AVAILABLE",
-                    "suggested_guest": suggested_guest,
-                })
-                broadcast_live(restaurant.slug, {"event": "PAYMENT_CONFIRMED", "table": table.number})
+            if settled_now and table_slug_settled:
+                bump_table_session_epoch(restaurant.slug, table_slug_settled)
                 message = f"Payment verified & Table {table.number} is now settled and FREE!"
 
         elif action == "toggle_featured":
@@ -1722,7 +1882,7 @@ def manager_dashboard(request, restro_slug):
         if o.status == "PAYMENT_PENDING":
             entry["payment_pending"] = True
             entry["payment_method"] = o.payment_method or "UPI"
-        if o.status in ("PENDING", "PREPARING"):
+        if o.status in ("PENDING", "PREPARING", "READY"):
             entry["has_unserved"] = True
         for it in o.items.all():
             if it.notes:
@@ -1794,19 +1954,18 @@ def manager_dashboard(request, restro_slug):
         .order_by("-created_at")
     )
     paid_bills_history = []
-    for o in paid_orders[:150]:
+    total_revenue = Decimal("0.00")
+    for idx, o in enumerate(paid_orders):
         net_sub = order_net_subtotal(o)
         gst_val = compute_gst_amount(net_sub, restaurant)
-        paid_bills_history.append({
-            "order": o,
-            "gst_amount": gst_val,
-            "grand_total": net_sub + gst_val + (o.tip_amount or Decimal("0.00")),
-        })
-
-    total_revenue = sum(
-        (order_net_subtotal(o) + compute_gst_amount(order_net_subtotal(o), restaurant) + o.tip_amount for o in paid_orders),
-        Decimal("0.00"),
-    )
+        grand_val = net_sub + gst_val + (o.tip_amount or Decimal("0.00"))
+        total_revenue += grand_val
+        if idx < 150:
+            paid_bills_history.append({
+                "order": o,
+                "gst_amount": gst_val,
+                "grand_total": grand_val,
+            })
 
     feedback_qs = CustomerFeedback.objects.filter(restaurant=restaurant).select_related("table")
     avg_rating_val = feedback_qs.aggregate(avg_r=Avg("rating"))["avg_r"]
