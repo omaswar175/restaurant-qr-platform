@@ -102,6 +102,12 @@ class MenuItem(models.Model):
         blank=True,
         help_text='Optional add-ons/portions, e.g. [{"name": "Extra Cheese", "price": 40}]',
     )
+    upsell_items = models.ManyToManyField(
+        "self",
+        symmetrical=False,
+        blank=True,
+        help_text="Suggested add-on/pairing items shown in cart",
+    )
     is_available = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
 
@@ -113,6 +119,49 @@ class MenuItem(models.Model):
     def __str__(self):
         prefix = self.restaurant.slug if self.restaurant else "unassigned"
         return f"[{prefix}] {self.name} (₹{self.price})"
+
+
+class PromoCombo(models.Model):
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="promo_combos")
+    title = models.CharField(max_length=120)
+    description = models.CharField(max_length=240, blank=True)
+    items = models.ManyToManyField(MenuItem, related_name="promo_combos")
+    combo_price = models.DecimalField(max_digits=8, decimal_places=2)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+
+    def regular_total(self):
+        return sum((it.price for it in self.items.all()), Decimal("0.00"))
+
+    def savings_amount(self):
+        diff = self.regular_total() - (self.combo_price or Decimal("0.00"))
+        return diff if diff > Decimal("0.00") else Decimal("0.00")
+
+    def __str__(self):
+        return f"[{self.restaurant.slug}] {self.title} — ₹{self.combo_price}"
+
+
+class LoyaltyMember(models.Model):
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="loyalty_members")
+    phone = models.CharField(max_length=20)
+    guest_name = models.CharField(max_length=100, blank=True)
+    points_balance = models.PositiveIntegerField(default=0)
+    total_points_earned = models.PositiveIntegerField(default=0)
+    visit_count = models.PositiveIntegerField(default=0)
+    total_spent = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["restaurant", "phone"], name="unique_loyalty_member_per_restro"),
+        ]
+        ordering = ["-points_balance", "-visit_count"]
+
+    def __str__(self):
+        return f"[{self.restaurant.slug}] {self.phone} ({self.points_balance} pts)"
 
 
 class Order(models.Model):
@@ -135,6 +184,9 @@ class Order(models.Model):
     )
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="PENDING")
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"))
+    loyalty_phone = models.CharField(max_length=20, blank=True)
+    loyalty_points_redeemed = models.PositiveIntegerField(default=0)
     tip_amount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     split_count = models.PositiveIntegerField(default=1)
     payment_method = models.CharField(max_length=20, blank=True, help_text="UPI, CARD, CASH, RAZORPAY")
@@ -143,6 +195,7 @@ class Order(models.Model):
         help_text="Manager must open/approve the bill before customer payment unlocks",
     )
     created_at = models.DateTimeField(default=timezone.now)
+    settled_at = models.DateTimeField(null=True, blank=True)
     estimated_mins = models.PositiveIntegerField(null=True, blank=True)
     prep_started_at = models.DateTimeField(null=True, blank=True)
 
@@ -186,6 +239,7 @@ class OrderItem(models.Model):
     portion = models.CharField(max_length=20, default="Regular")
     selected_customizations = models.JSONField(default=list, blank=True)
     notes = models.CharField(max_length=200, blank=True)
+    is_upsell = models.BooleanField(default=False)
     extra_charge = models.DecimalField(
         max_digits=8,
         decimal_places=2,
@@ -204,6 +258,29 @@ class OrderItem(models.Model):
 
     def __str__(self):
         return f"{self.quantity}x {self.menu_item.name}"
+
+
+class CustomerFeedback(models.Model):
+    ISSUE_CHOICES = [
+        ("NONE", "No Issues — Great Experience"),
+        ("SERVICE_SPEED", "Slow Service"),
+        ("FOOD_TASTE", "Food Taste / Quality"),
+        ("SPICE_LEVEL", "Spice Level"),
+        ("PORTION_SIZE", "Portion Size"),
+    ]
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="feedback_entries")
+    table = models.ForeignKey(DiningTable, on_delete=models.SET_NULL, null=True, blank=True)
+    rating = models.PositiveSmallIntegerField(default=5)
+    issue_tag = models.CharField(max_length=20, choices=ISSUE_CHOICES, default="NONE")
+    comment = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"[{self.restaurant.slug}] {self.rating}★ ({self.get_issue_tag_display()})"
 
 
 class ServiceAlert(models.Model):
@@ -307,7 +384,7 @@ def archive_paid_bill_record(sender, instance, **kwargs):
         items_list.append(label)
 
     items_summary = ", ".join(items_list) if items_list else f"Order #{instance.token_number}"
-    subtotal = instance.total_amount or Decimal("0.00")
+    subtotal = max(Decimal("0.00"), (instance.total_amount or Decimal("0.00")) - (instance.discount_amount or Decimal("0.00")))
     tip = instance.tip_amount or Decimal("0.00")
     total_bill = subtotal + tip
     now_local = timezone.localtime(timezone.now())

@@ -41,6 +41,15 @@
         flex-wrap: wrap;
         gap: 6px;
     }
+    .loyalty-box {
+        background: #f0fdf4;
+        border: 1px solid #86efac;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 14px;
+        color: #064e3b;
+        font-size: 0.86rem;
+    }
     .upi-box {
         background: #f8fafc;
         border: 1px dashed #94a3b8;
@@ -88,8 +97,18 @@
         color: #0f172a;
         font-size: 0.88rem;
     }
+    .feedback-box {
+        background: #fffbeb;
+        border: 1px solid #fcd34d;
+        border-radius: 12px;
+        padding: 14px;
+        text-align: left;
+        margin-top: 12px;
+        color: #1e293b;
+        font-size: 0.86rem;
+    }
     @media print {
-        .top-bar, #paymentSection .btn-primary, .no-print {
+        .top-bar, #paymentSection .btn-primary, .no-print, .feedback-box {
             display: none !important;
         }
         body {
@@ -135,6 +154,12 @@
             <p>No unpaid orders for this table.</p>
         {% endfor %}
         <hr>
+        {% if discount_total > 0 %}
+        <div class="bill-row" style="color:#059669; font-weight:700;">
+            <span>Combo / Loyalty Savings</span>
+            <span>-₹{{ discount_total }}</span>
+        </div>
+        {% endif %}
         <div class="bill-row">
             <span>Food & Add-ons Subtotal</span>
             <span id="baseSubtotal" data-amount="{{ subtotal }}">₹{{ subtotal }}</span>
@@ -155,6 +180,24 @@
 
     <section class="bill-card" id="paymentSection">
         {% if orders %}
+        <div class="loyalty-box">
+            <div style="font-weight:800; margin-bottom:6px;">🎁 Loyalty Points (Earn 10 pts / ₹100 • 1 pt = ₹1 off)</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <input type="tel" id="loyaltyPhoneInput" placeholder="Mobile number (e.g. 9876543210)"
+                       style="flex:1; min-width:150px; padding:7px 10px; border-radius:8px; border:1px solid #86efac; font-weight:700;">
+                <button type="button" onclick="lookupLoyaltyPoints()" style="background:#059669; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-weight:800; cursor:pointer;">
+                    Check Points
+                </button>
+            </div>
+            <div id="loyaltyStatusText" style="margin-top:6px; font-size:0.8rem; font-weight:700;"></div>
+            <div id="loyaltyRedeemRow" style="display:none; margin-top:6px; align-items:center; gap:8px;">
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:700;">
+                    <input type="checkbox" id="redeemPointsCheckbox" onchange="updateCheckoutUI(false)">
+                    <span>Redeem <strong id="redeemablePtsLabel">0</strong> pts (-₹<span id="redeemableDiscLabel">0</span>)</span>
+                </label>
+            </div>
+        </div>
+
         <h3>Split Bill & Tip</h3>
         <label style="display:block; margin-bottom:12px;">
             <span style="font-weight:700; font-size:0.9rem;">Split Equally Between (Number of People):</span>
@@ -268,6 +311,9 @@
                     {% endfor %}
                     <hr>
                     <div class="bill-row"><span>Subtotal</span><span>₹{{ settled_subtotal }}</span></div>
+                    {% if settled_discount > 0 %}
+                    <div class="bill-row" style="color:#059669;"><span>Savings</span><span>-₹{{ settled_discount }}</span></div>
+                    {% endif %}
                     {% if gst_percent > 0 %}
                     <div class="bill-row"><span>GST ({{ gst_percent }}%)</span><span>₹{{ settled_gst }}</span></div>
                     {% endif %}
@@ -283,6 +329,39 @@
                     </button>
                 </div>
                 {% endif %}
+
+                <!-- QUICK CUSTOMER FEEDBACK -->
+                <div class="feedback-box" id="feedbackCard">
+                    <div style="font-weight:800; font-size:0.92rem; margin-bottom:6px;">⭐ How was your experience today?</div>
+                    {% if existing_feedback %}
+                    <div id="feedbackConfirmed" style="color:#047857; font-weight:700;">
+                        ✅ Thanks for your {{ existing_feedback.rating }}★ feedback!
+                    </div>
+                    {% else %}
+                    <div id="feedbackFormArea">
+                        <div style="display:flex; gap:6px; margin-bottom:8px;" id="starRatingRow">
+                            <button type="button" class="tip-btn" data-star="1" onclick="selectStar(1, this)">1★</button>
+                            <button type="button" class="tip-btn" data-star="2" onclick="selectStar(2, this)">2★</button>
+                            <button type="button" class="tip-btn" data-star="3" onclick="selectStar(3, this)">3★</button>
+                            <button type="button" class="tip-btn" data-star="4" onclick="selectStar(4, this)">4★</button>
+                            <button type="button" class="tip-btn active" data-star="5" onclick="selectStar(5, this)">5★</button>
+                        </div>
+                        <select id="feedbackTagSelect" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid #cbd5e1; margin-bottom:8px; font-weight:700;">
+                            <option value="NONE">No Issues — Great Service & Food</option>
+                            <option value="SERVICE_SPEED">Slow Service</option>
+                            <option value="FOOD_TASTE">Food Taste / Quality</option>
+                            <option value="SPICE_LEVEL">Spice Level</option>
+                            <option value="PORTION_SIZE">Portion Size</option>
+                        </select>
+                        <input type="text" id="feedbackCommentInput" maxlength="250" placeholder="Optional note for the manager..."
+                               style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid #cbd5e1; box-sizing:border-box; margin-bottom:8px;">
+                        <button type="button" class="btn-primary" style="background:#d97706; color:#fff;" onclick="submitFeedback('{{ table.slug }}')">
+                            Send Feedback
+                        </button>
+                    </div>
+                    <div id="feedbackConfirmed" style="display:none; color:#047857; font-weight:700;"></div>
+                    {% endif %}
+                </div>
             </div>
         {% endif %}
     </section>
@@ -291,17 +370,20 @@
 
 {% block extra_js %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script src="{% static 'js/cart.js' %}?v=6"></script>
+<script src="{% static 'js/cart.js' %}?v=7"></script>
 <script>
     const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
     const RESTAURANT_UPI_ID = "{{ restaurant_upi_id|escapejs }}";
     const RESTAURANT_NAME = "{{ restaurant_name|escapejs }}";
     const TABLE_NUM = "{{ table.number }}".trim();
     const TABLE_SLUG = "{{ table.slug|escapejs }}";
+    const GST_RATE = parseFloat("{{ gst_percent }}") || 0;
     const RAZORPAY_ENABLED = {% if razorpay_enabled %}true{% else %}false{% endif %};
     const STORAGE_KEY = `checkout_prefs_${RESTRO_SLUG}_t${TABLE_NUM}`;
     const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
     let currentTip = 0;
+    let loyaltyDiscount = 0;
+    let selectedStar = 5;
     let previewSyncTimer = null;
 
     const INITIAL_STATE = {
@@ -331,6 +413,77 @@
         if (input && input.value) return input.value;
         const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
         return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    function getLoyaltyPayload() {
+        const phone = (document.getElementById("loyaltyPhoneInput")?.value || "").replace(/\D/g, "").slice(0, 15);
+        const cb = document.getElementById("redeemPointsCheckbox");
+        const pts = cb && cb.checked && loyaltyDiscount > 0 ? Math.round(loyaltyDiscount) : 0;
+        return { loyalty_phone: phone, redeem_points: pts };
+    }
+
+    async function lookupLoyaltyPoints() {
+        const phone = (document.getElementById("loyaltyPhoneInput")?.value || "").trim();
+        const statusEl = document.getElementById("loyaltyStatusText");
+        const redeemRow = document.getElementById("loyaltyRedeemRow");
+        if (!phone) return;
+        try {
+            const res = await fetch(`/${RESTRO_SLUG}/api/loyalty/lookup/`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() },
+                body: JSON.stringify({ phone }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) {
+                if (statusEl) statusEl.textContent = data.error || "Could not check points.";
+                return;
+            }
+            if (!data.found) {
+                loyaltyDiscount = 0;
+                if (redeemRow) redeemRow.style.display = "none";
+                if (statusEl) statusEl.textContent = `New guest! You'll earn points on ${data.phone} after settlement.`;
+                updateCheckoutUI(false);
+                return;
+            }
+            const maxDisc = Math.min(data.max_discount || 0, INITIAL_STATE.subtotalNum);
+            loyaltyDiscount = Math.floor(maxDisc);
+            if (statusEl) statusEl.textContent = `Welcome back! ${data.points} pts available (${data.visits} visit(s)).`;
+            if (redeemRow && loyaltyDiscount > 0) {
+                redeemRow.style.display = "flex";
+                document.getElementById("redeemablePtsLabel").textContent = loyaltyDiscount;
+                document.getElementById("redeemableDiscLabel").textContent = loyaltyDiscount.toFixed(0);
+            } else if (redeemRow) {
+                redeemRow.style.display = "none";
+            }
+        } catch (e) {}
+    }
+
+    function selectStar(starVal, btn) {
+        selectedStar = starVal;
+        document.querySelectorAll("#starRatingRow .tip-btn").forEach(b => b.classList.remove("active"));
+        if (btn) btn.classList.add("active");
+    }
+
+    async function submitFeedback(tableSlug) {
+        const tag = document.getElementById("feedbackTagSelect")?.value || "NONE";
+        const comment = (document.getElementById("feedbackCommentInput")?.value || "").trim();
+        try {
+            const res = await fetch(`/${RESTRO_SLUG}/api/t/${tableSlug}/feedback/`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": getSafeCSRFToken() },
+                body: JSON.stringify({ rating: selectedStar, issue_tag: tag, comment }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+                const formArea = document.getElementById("feedbackFormArea");
+                const conf = document.getElementById("feedbackConfirmed");
+                if (formArea) formArea.style.display = "none";
+                if (conf) {
+                    conf.style.display = "block";
+                    conf.textContent = `✅ Thank you! Your ${selectedStar}★ feedback has been shared with ${RESTAURANT_NAME}.`;
+                }
+            }
+        } catch (e) {}
     }
 
     function savePrefs() {
@@ -439,8 +592,13 @@
             syncPreviewToManager();
         }
 
-        const billGstEl = document.getElementById("billWithGstDisplay");
-        const billWithGst = parseFloat(billGstEl?.dataset.billGst || "0") || 0;
+        const baseSub = parseFloat(document.getElementById("baseSubtotal")?.dataset.amount || "0") || 0;
+        const redeemChecked = Boolean(document.getElementById("redeemPointsCheckbox")?.checked);
+        const appliedPtsDisc = redeemChecked ? Math.min(loyaltyDiscount, baseSub) : 0;
+        const adjSub = Math.max(0, baseSub - appliedPtsDisc);
+        const adjGst = GST_RATE > 0 ? Math.round(adjSub * GST_RATE) / 100 : 0;
+        const billWithGst = adjSub + adjGst;
+
         const splitInput = document.getElementById("splitCount");
         if (!splitInput) return;
 
@@ -496,6 +654,7 @@
                 body: JSON.stringify({
                     tip: currentTip,
                     split_count: splitCount,
+                    ...getLoyaltyPayload(),
                 }),
             });
 
@@ -589,6 +748,7 @@
                     tip: currentTip,
                     split_count: splitCount,
                     payment_method: method,
+                    ...getLoyaltyPayload(),
                 }),
             });
 

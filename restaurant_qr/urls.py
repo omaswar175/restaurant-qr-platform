@@ -17,6 +17,8 @@ urlpatterns = [
     path("<slug:restro_slug>/staff/qr-codes/", views.qr_print_sheet, name="qr_print_sheet"),
 
     # API Routes (Scoped by Restaurant Slug)
+    path("<slug:restro_slug>/api/loyalty/lookup/", views.api_loyalty_lookup, name="api_loyalty_lookup"),
+    path("<slug:restro_slug>/api/t/<slug:table_slug>/feedback/", views.api_submit_feedback, name="api_submit_feedback"),
     path("<slug:restro_slug>/api/t/<slug:table_slug>/order/", views.api_place_order, name="api_place_order"),
     path("<slug:restro_slug>/api/t/<slug:table_slug>/alert/", views.api_call_waiter, name="api_call_waiter"),
     path("<slug:restro_slug>/api/t/<slug:table_slug>/pay/", views.api_complete_payment, name="api_complete_payment"),

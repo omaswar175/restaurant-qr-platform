@@ -1,4 +1,4 @@
-const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, qty }
+const cart = {}; // key -> { id, name, basePrice, unitPrice, spice, customizations, notes, isUpsell, qty }
 
 const ALERT_CONFIRM_MESSAGES = {
     WATER: "Water refill request sent to waiter!",
@@ -90,6 +90,7 @@ function restoreCartFromSession() {
                     spice: String(val.spice || "Medium"),
                     customizations: Array.isArray(val.customizations) ? val.customizations : [],
                     notes: String(val.notes || ""),
+                    isUpsell: Boolean(val.isUpsell),
                     qty: parseInt(val.qty, 10) || 1,
                 };
             }
@@ -97,7 +98,6 @@ function restoreCartFromSession() {
     } catch (e) {}
 }
 
-// Inject Swiggy Stepper & Cart Drawer styles
 (function injectSwiggyStyles() {
     if (document.getElementById("swiggyStepperStyles")) return;
     const style = document.createElement("style");
@@ -190,6 +190,23 @@ function restoreCartFromSession() {
             font-weight: 700;
             cursor: pointer;
         }
+        .upsell-box {
+            margin-top: 12px;
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            border-radius: 12px;
+            padding: 10px 12px;
+        }
+        .upsell-pill-btn {
+            background: #f59e0b;
+            color: #111827;
+            border: none;
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
     `;
     document.head.appendChild(style);
 })();
@@ -211,6 +228,35 @@ function buildCartKey(id, spice, customizations, notes) {
     return `${id}_${spice}_${addonSig}_${(notes || "").trim()}`;
 }
 
+function getUpsellSuggestionsForCart() {
+    const catalog = window.UPSELL_CATALOG || {};
+    const existingIds = new Set(Object.values(cart).map((it) => it.id));
+    const picks = [];
+    const seen = new Set();
+
+    Object.values(cart).forEach((it) => {
+        const list = catalog[String(it.id)] || [];
+        list.forEach((sug) => {
+            if (!existingIds.has(sug.id) && !seen.has(sug.id) && picks.length < 2) {
+                seen.add(sug.id);
+                picks.push(sug);
+            }
+        });
+    });
+
+    if (picks.length < 2) {
+        Object.values(catalog).forEach((list) => {
+            list.forEach((sug) => {
+                if (!existingIds.has(sug.id) && !seen.has(sug.id) && picks.length < 2) {
+                    seen.add(sug.id);
+                    picks.push(sug);
+                }
+            });
+        });
+    }
+    return picks;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     const backdrop = document.createElement("div");
     backdrop.id = "cartDrawerBackdrop";
@@ -227,6 +273,7 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
         </div>
         <div id="drawerItemsList"></div>
+        <div id="drawerUpsellSlot"></div>
     `;
     document.body.appendChild(backdrop);
     document.body.appendChild(drawer);
@@ -295,6 +342,7 @@ function addToCart(id, name, price, extras = {}) {
     const spice = extras.spice || (spiceEl ? spiceEl.value : "Medium");
     const customizations = Array.isArray(extras.customizations) ? extras.customizations : [];
     const notes = (extras.notes || "").trim();
+    const isUpsell = Boolean(extras.isUpsell);
 
     const addonSum = customizations.reduce((sum, opt) => sum + (parseFloat(opt.price || 0) || 0), 0);
     const basePrice = parseFloat(price) || 0;
@@ -310,10 +358,12 @@ function addToCart(id, name, price, extras = {}) {
             spice,
             customizations,
             notes,
+            isUpsell,
             qty: 0,
         };
     }
     cart[key].qty += 1;
+    if (isUpsell) cart[key].isUpsell = true;
     saveCartToSession();
     renderCartUI();
 }
@@ -394,7 +444,7 @@ function renderCartUI() {
             row.className = "drawer-item";
             row.innerHTML = `
                 <div>
-                    <div style="font-weight:700;">${escapeHtml(item.name)}</div>
+                    <div style="font-weight:700;">${escapeHtml(item.name)} ${item.isUpsell ? '<small style="color:#d97706;">• Paired</small>' : ""}</div>
                     <small style="color:#64748b;">Spice: ${escapeHtml(item.spice)} • ₹${item.unitPrice.toFixed(2)} each</small>
                     ${addonsHtml}
                     ${noteHtml}
@@ -410,6 +460,32 @@ function renderCartUI() {
             listEl.appendChild(row);
         }
     });
+
+    const upsellSlot = document.getElementById("drawerUpsellSlot");
+    if (upsellSlot) {
+        const suggestions = totalQty > 0 ? getUpsellSuggestionsForCart() : [];
+        if (suggestions.length > 0) {
+            upsellSlot.innerHTML = `
+                <div class="upsell-box">
+                    <div style="font-size:0.8rem; font-weight:800; color:#92400e; margin-bottom:6px;">✨ Pairs Great With Your Order</div>
+                    <div style="display:flex; flex-direction:column; gap:6px;">
+                        ${suggestions
+                            .map(
+                                (s) => `
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.84rem;">
+                                <span><strong>${escapeHtml(s.name)}</strong> <small style="color:#64748b;">(₹${Number(s.price).toFixed(0)})</small></span>
+                                <button type="button" class="upsell-pill-btn" onclick="addToCart(${s.id}, '${escapeHtml(s.name).replace(/'/g, "\\'")}', ${Number(s.price)}, { isUpsell: true })">+ Add</button>
+                            </div>
+                        `
+                            )
+                            .join("")}
+                    </div>
+                </div>
+            `;
+        } else {
+            upsellSlot.innerHTML = "";
+        }
+    }
 
     const cartBar = document.getElementById("cartBar");
     const cartCount = document.getElementById("cartCount");

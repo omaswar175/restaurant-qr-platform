@@ -214,6 +214,38 @@
         margin-bottom: 3px;
     }
 
+    .promo-strip {
+        background: linear-gradient(135deg, #fef3c7, #fde68a);
+        border: 1px solid #f59e0b;
+        color: #78350f;
+        border-radius: 14px;
+        padding: 10px 14px;
+        margin: 10px 0;
+    }
+    .promo-card-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 0;
+        border-top: 1px dashed rgba(120, 53, 15, 0.25);
+    }
+    .promo-card-row:first-of-type {
+        border-top: none;
+        padding-top: 4px;
+    }
+    .btn-combo-add {
+        background: #b45309;
+        color: #fff;
+        border: none;
+        padding: 7px 12px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
     .shop-compare-banner {
         display: flex;
         align-items: center;
@@ -538,6 +570,21 @@
         🔒 This table's previous bill is settled. Ordering from this session is closed so new guests can order fresh.
     </div>
 
+    {% if promo_combos %}
+    <section class="promo-strip">
+        <strong style="font-size:0.88rem; display:block;">🔥 Chef Combo Deals (Auto-Discount at Checkout)</strong>
+        {% for combo in promo_combos %}
+        <div class="promo-card-row">
+            <div>
+                <div style="font-weight:800; font-size:0.86rem;">{{ combo.title }} — <strong>₹{{ combo.combo_price }}</strong> {% if combo.savings > 0 %}<small style="color:#047857;">(Save ₹{{ combo.savings }})</small>{% endif %}</div>
+                <div style="font-size:0.75rem; opacity:0.9;">{{ combo.item_names }}{% if combo.description %} • {{ combo.description }}{% endif %}</div>
+            </div>
+            <button type="button" class="btn-combo-add" onclick='addComboToCart({{ combo.items_payload|safe }})'>+ Add Combo</button>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
     <!-- DIRECT SHOPPING & PRICE COMPARISON LINK FOR WOMEN -->
     <a href="https://shopping.google.co.in/" target="_blank" rel="noopener noreferrer" class="shop-compare-banner">
         <div>
@@ -772,7 +819,10 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/cart.js' %}?v=6"></script>
+<script>
+window.UPSELL_CATALOG = {{ upsell_catalog_json|safe }};
+</script>
+<script src="{% static 'js/cart.js' %}?v=7"></script>
 <script>
 const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const BRAND_NAME = "{{ brand_name|escapejs }}";
@@ -789,7 +839,7 @@ function applySettledSessionState() {
     const notice = document.getElementById("settledSessionNotice");
     if (notice) notice.style.display = locked ? "block" : "none";
     if (locked) {
-        document.querySelectorAll(".btn-add, #heroQuickAddBtn, #cartBar .btn-primary").forEach(btn => {
+        document.querySelectorAll(".btn-add, #heroQuickAddBtn, #cartBar .btn-primary, .btn-combo-add").forEach(btn => {
             btn.disabled = true;
             btn.style.opacity = "0.5";
             btn.style.cursor = "not-allowed";
@@ -797,6 +847,20 @@ function applySettledSessionState() {
     }
 }
 document.addEventListener("DOMContentLoaded", applySettledSessionState);
+
+window.addComboToCart = function (comboItems) {
+    if (window.__SESSION_SETTLED__) {
+        alert("This table's bill is settled. Previous session cannot place new orders.");
+        return;
+    }
+    if (!Array.isArray(comboItems) || typeof addToCart !== "function") return;
+    comboItems.forEach(it => {
+        if (it && it.id) {
+            addToCart(it.id, it.name, it.price, { isUpsell: false });
+        }
+    });
+    if (typeof toggleCartDrawer === "function") toggleCartDrawer(true);
+};
 
 window.addDishWithExtras = function (itemId, name, basePrice) {
     if (window.__SESSION_SETTLED__) {
@@ -992,9 +1056,7 @@ window.filterMenu = function (category, btn) {
     };
 })();
 
-// =========================================================
-// SOLO 3-GAME PLAY HUB (NO MULTIPLAYER / NO POLLS)
-// =========================================================
+// SOLO 3-GAME PLAY HUB
 let loungeLang = "EN";
 
 function toggleLoungeLang() {
@@ -1023,7 +1085,6 @@ function switchGameTab(tabId, btn) {
     if (btn) btn.classList.add("active");
 }
 
-// 1. SOLO TIC-TAC-TOE VS CHEF BOT
 let tttCells = Array(9).fill("");
 let tttTurn = "X";
 let tttOver = false;
@@ -1066,11 +1127,9 @@ function handleTTTWinState() {
 
 function playTTTMove(idx) {
     if (tttOver || tttCells[idx] || tttTurn !== "X") return;
-
     tttCells[idx] = "X";
     renderTTT();
     if (handleTTTWinState()) return;
-
     tttTurn = "O";
     document.getElementById("tttStatus").textContent = "Chef Bot thinking...";
     setTimeout(() => {
@@ -1094,7 +1153,6 @@ function resetTTT() {
     renderTTT();
 }
 
-// 2. SOLO ALL-AGES TRIVIA
 const triviaQuestions = [
     {
         era: "70S",
@@ -1206,7 +1264,6 @@ function nextTriviaQuestion() {
     renderTriviaQuestion();
 }
 
-// 3. SOLO / PASS-THE-PHONE CHARADES
 const charadesBank = {
     FOOD: [
         "Pani Puri (Golgappa)",
@@ -1254,7 +1311,6 @@ function scoreCharades(guessedRight) {
     nextCharadesCard(false);
 }
 
-// LIVE COUNTDOWN & KITCHEN ORDER TRACKER
 function tickCustomerCountdowns() {
     document.querySelectorAll(".cust-countdown[data-start]").forEach(el => {
         const parsedStart = new Date(el.dataset.start).getTime();
