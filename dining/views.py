@@ -548,27 +548,36 @@ def customer_menu(request, restro_slug, table_slug):
 
     user_epoch = request.session.get(sess_epoch_key)
     user_token = request.session.get(sess_token_key)
+    scanned_qr = request.GET.get("qr") == "1"
 
     session_ended = False
-    if has_active_orders:
+
+    if scanned_qr:
         if not active_table_token:
             active_table_token = uuid.uuid4().hex
             set_table_active_session_token(restaurant.slug, table.slug, current_epoch, active_table_token)
-        if not user_token:
+        user_token = active_table_token
+        request.session[sess_token_key] = user_token
+        request.session[sess_epoch_key] = current_epoch
+        session_ended = False
+    else:
+        if user_epoch == current_epoch and active_table_token and user_token == active_table_token:
+            session_ended = False
+        elif (
+            user_epoch is None
+            and not user_token
+            and current_epoch == 1
+            and not active_table_token
+            and not has_active_orders
+        ):
+            active_table_token = uuid.uuid4().hex
+            set_table_active_session_token(restaurant.slug, table.slug, current_epoch, active_table_token)
             user_token = active_table_token
             request.session[sess_token_key] = user_token
-        elif user_token != active_table_token or user_epoch != current_epoch:
-            session_ended = True
-        request.session[sess_epoch_key] = current_epoch
-    else:
-        if active_table_token and user_token != active_table_token:
-            session_ended = True
-        else:
-            new_token = uuid.uuid4().hex
-            set_table_active_session_token(restaurant.slug, table.slug, current_epoch, new_token)
-            request.session[sess_token_key] = new_token
             request.session[sess_epoch_key] = current_epoch
-            user_token = new_token
+            session_ended = False
+        else:
+            session_ended = True
 
     menu_items = list(MenuItem.objects.filter(restaurant=restaurant, is_available=True).prefetch_related("upsell_items"))
     featured_items = [m for m in menu_items if m.is_featured][:6] or menu_items[:5]
@@ -897,7 +906,7 @@ def qr_print_sheet(request, restro_slug):
     tables = DiningTable.objects.filter(restaurant=restaurant)
     qr_cards = []
     for table in tables:
-        table_url = request.build_absolute_uri(f"/{restaurant.slug}/t/{table.slug}/")
+        table_url = request.build_absolute_uri(f"/{restaurant.slug}/t/{table.slug}/?qr=1")
         img = qrcode.make(table_url, image_factory=qrcode.image.svg.SvgPathImage)
         stream = io.BytesIO()
         img.save(stream)
@@ -934,12 +943,18 @@ def api_place_order(request, restro_slug, table_slug):
 
     current_epoch = get_table_session_epoch(restaurant.slug, table_slug)
     active_table_token = get_table_active_session_token(restaurant.slug, table_slug, current_epoch)
+    sess_epoch_key = f"dining_epoch:{restaurant.slug}:{table_slug}"
     sess_token_key = f"dining_session_token:{restaurant.slug}:{table_slug}"
+    user_epoch = request.session.get(sess_epoch_key)
     user_token = request.session.get(sess_token_key) or str(data.get("session_token") or "").strip()
 
-    if active_table_token and user_token != active_table_token:
+    if (
+        not active_table_token
+        or user_token != active_table_token
+        or (user_epoch is not None and user_epoch != current_epoch)
+    ):
         return JsonResponse(
-            {"error": "This dining session has ended. Please scan the table QR code for a new session."},
+            {"error": "This dining session has ended. Please scan the table QR code again to start a new order."},
             status=403,
         )
 
@@ -993,11 +1008,6 @@ def api_place_order(request, restro_slug, table_slug):
             restaurant=restaurant,
             slug=table_slug,
         )
-        if not active_table_token:
-            active_table_token = user_token or uuid.uuid4().hex
-            set_table_active_session_token(restaurant.slug, table.slug, current_epoch, active_table_token)
-            request.session[sess_token_key] = active_table_token
-            request.session[f"dining_epoch:{restaurant.slug}:{table.slug}"] = current_epoch
 
         order = Order.objects.create(
             restaurant=restaurant,
@@ -1881,7 +1891,7 @@ def manager_dashboard(request, restro_slug):
     tables = DiningTable.objects.filter(restaurant=restaurant).order_by("id")
     tables_with_qr = []
     for t in tables:
-        table_url = f"{base_url}/{restaurant.slug}/t/{t.slug}/"
+        table_url = f"{base_url}/{restaurant.slug}/t/{t.slug}/?qr=1"
         qr_img = qrcode.make(table_url)
         buf = io.BytesIO()
         qr_img.save(buf, format="PNG")

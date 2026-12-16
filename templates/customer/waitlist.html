@@ -20,7 +20,7 @@
         <div style="background:#ecfdf5; padding:14px; border-radius:12px; font-size:1.3rem; font-weight:800; color:#065f46; margin:12px 0;">
             Proceed to Table {{ entry.assigned_table.number }}
         </div>
-        <a href="{% url 'customer_menu' restro_slug entry.assigned_table.slug %}" class="btn-primary full-width" style="display:block; text-decoration:none;">
+        <a href="{% url 'customer_menu' restro_slug entry.assigned_table.slug %}?qr=1" class="btn-primary full-width" style="display:block; text-decoration:none;">
             Open Table {{ entry.assigned_table.number }} Menu →
         </a>
         <a href="{% url 'customer_waitlist' restro_slug %}?new=1"

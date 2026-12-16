@@ -566,8 +566,8 @@
         </div>
     </header>
 
-    <div id="settledSessionNotice">
-        🔒 This table's previous bill is settled. Ordering from this session is closed so new guests can order fresh.
+    <div id="settledSessionNotice" data-ended="{{ session_ended|yesno:'1,0' }}">
+        🔒 This table's previous bill is settled. Please scan the table QR code again (or open via your waitlist seating link) to start a new order.
     </div>
 
     {% if promo_combos %}
@@ -829,6 +829,12 @@
 window.UPSELL_CATALOG = {{ upsell_catalog_json|safe }};
 window.DINING_SESSION_TOKEN = "{{ dining_session_token|default:''|escapejs }}";
 window.SERVER_SESSION_ENDED = {% if session_ended %}true{% else %}false{% endif %};
+
+if (window.location.search.includes("qr=1") && window.history && window.history.replaceState) {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("qr");
+    window.history.replaceState({}, "", cleanUrl.toString());
+}
 </script>
 <script src="{% static 'js/cart.js' %}?v=10"></script>
 <script>
