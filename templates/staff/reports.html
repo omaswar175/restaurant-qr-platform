@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Dish & Feedback Report — {{ restaurant_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<style>
+    body, .dashboard-shell, .container, .container-fluid {
+        max-width: 100% !important;
+    }
+    .dashboard-shell {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: clamp(14px, 2vw, 30px) clamp(16px, 2.5vw, 38px);
+        box-sizing: border-box;
+    }
+    .dash-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+    .dash-header h1 {
+        margin: 0;
+        font-size: clamp(1.3rem, 2vw, 1.85rem);
+    }
+    .dash-header .sub {
+        margin: 4px 0 0;
+        color: #94a3b8;
+        font-size: 0.9rem;
+    }
+    .header-nav-btns {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .nav-pill-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 9px 15px;
+        border-radius: 10px;
+        font-weight: 800;
+        font-size: 0.88rem;
+        text-decoration: none;
+        border: 1px solid #475569;
+        background: #1e293b;
+        color: #f8fafc;
+        white-space: nowrap;
+    }
+    .nav-pill-btn:hover {
+        background: #334155;
+    }
+    .report-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 20px;
+        align-items: start;
+    }
+    @media (max-width: 960px) {
+        .report-grid { grid-template-columns: 1fr; }
+    }
+    .mgr-card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: clamp(16px, 1.8vw, 24px);
+    }
+    .sub-box {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 14px;
+    }
+    .mgr-input {
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 0.88rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell">
+    <header class="dash-header">
+        <div>
+            <h1>📈 {{ restaurant_name }} — Dish &amp; Feedback Report</h1>
+            <p class="sub">Month: <strong>{{ selected_month }}</strong> • Top/Low Sellers &amp; Guest Feedback</p>
+        </div>
+        <div class="header-nav-btns">
+            <a href="{% url 'manager_dashboard' restro_slug %}?report_month={{ selected_month }}" class="nav-pill-btn">← Back to Manager</a>
+            <a href="{% url 'manager_dashboard' restro_slug %}?report_month={{ selected_month }}&export=csv" class="nav-pill-btn" style="background:#10b981; color:#052e16; border-color:#10b981;">⬇️ Export CSV</a>
+        </div>
+    </header>
+
+    <div class="mgr-card" style="margin-bottom: 20px;">
+        <form method="GET" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0;">
+            <label for="reportMonthSelect" style="font-weight:700; color:#cbd5e1;">Filter Month:</label>
+            <input id="reportMonthSelect" type="month" name="report_month" value="{{ selected_month }}" class="mgr-input">
+            <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:8px 14px; border-radius:8px; font-weight:800; cursor:pointer;">Load Month</button>
+        </form>
+    </div>
+
+    <div class="report-grid">
+        <section class="mgr-card">
+            <h2 style="margin-top:0;">🔥 Top Sellers &amp; Low Movers ({{ selected_month }})</h2>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; font-size:0.86rem;">
+                <div class="sub-box">
+                    <div style="color:#34d399; font-weight:800; margin-bottom:6px;">Top Dishes</div>
+                    {% for d in top_dishes %}
+                    <div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px dashed #1e293b;">
+                        <span>{{ d.name }}</span>
+                        <strong>{{ d.qty }} sold (₹{{ d.revenue }})</strong>
+                    </div>
+                    {% empty %}
+                    <small style="color:#64748b;">No dish sales yet.</small>
+                    {% endfor %}
+                </div>
+                <div class="sub-box">
+                    <div style="color:#fbbf24; font-weight:800; margin-bottom:6px;">Low Movers</div>
+                    {% for d in low_dishes %}
+                    <div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px dashed #1e293b;">
+                        <span>{{ d.name }}</span>
+                        <span>{{ d.qty }} sold</span>
+                    </div>
+                    {% empty %}
+                    <small style="color:#64748b;">No dishes.</small>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <section class="mgr-card">
+            <h2 style="margin-top:0;">⭐ Recent Feedback{% if avg_rating %} ({{ avg_rating }}★ across {{ feedback_count }}){% endif %}</h2>
+            <div class="sub-box" style="font-size:0.86rem;">
+                {% for fb in recent_feedback %}
+                <div style="padding:7px 0; border-bottom:1px dashed #1e293b;">
+                    <strong style="color:#fbbf24;">{{ fb.rating }}★</strong>
+                    {% if fb.table %}<span style="color:#94a3b8;">(Table {{ fb.table.number }})</span>{% endif %}
+                    — <span>{{ fb.get_issue_tag_display }}</span>
+                    {% if fb.comment %}<div style="color:#cbd5e1; font-size:0.82rem; margin-top:2px;">“{{ fb.comment }}”</div>{% endif %}
+                </div>
+                {% empty %}
+                <small style="color:#64748b;">No guest feedback submitted yet.</small>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

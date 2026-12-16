@@ -411,7 +411,7 @@
         {% endif %}
     </div>
 
-    <!-- SALES SUMMARY, ANALYTICS, LOYALTY & FEEDBACK -->
+    <!-- SALES SUMMARY & REVENUE INSIGHTS -->
     <div class="mgr-card" id="liveOpsMonitor" style="margin-bottom: 28px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <h2 style="margin:0;">📑 Sales Summary & Revenue Insights</h2>
@@ -434,11 +434,12 @@
                 <label style="font-size:0.82rem; color:#cbd5e1; font-weight:700;">Month:</label>
                 <input type="month" name="report_month" value="{{ selected_month }}" class="mgr-input" style="margin:0; width:auto; padding:6px 10px;">
                 <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem; cursor:pointer;">View Report</button>
+                <a href="{% url 'manager_reports' restro_slug %}?report_month={{ selected_month }}" style="background:#6366f1; color:#fff; text-decoration:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem;">📈 Dish &amp; Feedback Report</a>
                 <a href="?report_month={{ selected_month }}&export=csv" style="background:#10b981; color:#052e16; text-decoration:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem;">⬇️ Export CSV</a>
             </form>
         </div>
 
-        <div class="kpi-grid">
+        <div class="kpi-grid" style="margin-bottom:0;">
             <div class="kpi-card">
                 <div class="kpi-label">📅 Today's Sales</div>
                 <div class="kpi-value" style="color:#10b981;">₹{{ today_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ today_orders_count }} orders)</small></div>
@@ -454,52 +455,6 @@
             <div class="kpi-card">
                 <div class="kpi-label">⏱️ Avg. Table Turn</div>
                 <div class="kpi-value" style="color:#c084fc;">{% if avg_turn_mins %}{{ avg_turn_mins }} mins{% else %}—{% endif %} <small style="font-size:0.78rem; color:#94a3b8;">• {% if avg_rating %}{{ avg_rating }}★ ({{ feedback_count }}){% else %}No ratings{% endif %}</small></div>
-            </div>
-        </div>
-
-        <div class="mgr-grid" style="margin-bottom:0; gap:16px;">
-            <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px;">
-                <strong style="color:#f8fafc;">🔥 Top Sellers & Low Movers ({{ selected_month }})</strong>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px; font-size:0.84rem;">
-                    <div>
-                        <div style="color:#34d399; font-weight:800; margin-bottom:4px;">Top Dishes</div>
-                        {% for d in top_dishes %}
-                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dashed #1e293b;">
-                            <span>{{ d.name }}</span>
-                            <strong>{{ d.qty }} sold (₹{{ d.revenue }})</strong>
-                        </div>
-                        {% empty %}
-                        <small style="color:#64748b;">No dish sales yet.</small>
-                        {% endfor %}
-                    </div>
-                    <div>
-                        <div style="color:#fbbf24; font-weight:800; margin-bottom:4px;">Low Movers</div>
-                        {% for d in low_dishes %}
-                        <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dashed #1e293b;">
-                            <span>{{ d.name }}</span>
-                            <span>{{ d.qty }} sold</span>
-                        </div>
-                        {% empty %}
-                        <small style="color:#64748b;">No dishes.</small>
-                        {% endfor %}
-                    </div>
-                </div>
-            </div>
-
-            <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px; font-size:0.84rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <strong style="color:#f8fafc;">🎁 Loyalty ({{ total_loyalty_members }} guests • {{ repeat_loyalty_members }} repeat) & ⭐ Recent Feedback</strong>
-                </div>
-                {% for fb in recent_feedback %}
-                <div style="padding:5px 0; border-bottom:1px dashed #1e293b;">
-                    <strong style="color:#fbbf24;">{{ fb.rating }}★</strong>
-                    {% if fb.table %}<span style="color:#94a3b8;">(Table {{ fb.table.number }})</span>{% endif %}
-                    — <span>{{ fb.get_issue_tag_display }}</span>
-                    {% if fb.comment %}<div style="color:#cbd5e1; font-size:0.8rem;">“{{ fb.comment }}”</div>{% endif %}
-                </div>
-                {% empty %}
-                <small style="color:#64748b;">No guest feedback submitted yet.</small>
-                {% endfor %}
             </div>
         </div>
     </div>

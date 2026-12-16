@@ -14,7 +14,7 @@
     </header>
 
     {% if entry and entry.status == "SEATED" and entry.assigned_table %}
-    <section class="bill-card" style="text-align:center; border:2px solid #10b981;">
+    <section class="bill-card" data-waitlist-status="SEATED" style="text-align:center; border:2px solid #10b981;">
         <h2 style="color:#059669; margin-top:0;">🎉 Your Table is Ready!</h2>
         <p style="font-size:1.1rem;">Welcome <strong>{{ entry.guest_name }}</strong> ({{ entry.party_size }} Members)</p>
         <div style="background:#ecfdf5; padding:14px; border-radius:12px; font-size:1.3rem; font-weight:800; color:#065f46; margin:12px 0;">
@@ -30,7 +30,7 @@
     </section>
 
     {% elif entry and entry.status == "WAITING" %}
-    <section class="bill-card" style="text-align:center;">
+    <section class="bill-card" data-waitlist-status="WAITING" style="text-align:center;">
         <span style="background:#fef3c7; color:#92400e; padding:4px 12px; border-radius:999px; font-weight:800; font-size:0.82rem;">
             LIVE QUEUE TICKET #{{ entry.id }}
         </span>
@@ -57,7 +57,7 @@
     </section>
 
     {% else %}
-    <section class="bill-card">
+    <section class="bill-card" data-waitlist-status="FORM">
         <h2 style="margin-top:0;">Join the Waiting List</h2>
         <p style="color:#64748b; font-size:0.9rem;">
             Currently <strong>{{ total_waiting }}</strong> {% if total_waiting == 1 %}family{% else %}families{% endif %} ahead • Est. wait <strong>~{{ est_wait_mins }} mins</strong>.
@@ -111,6 +111,28 @@ if (joinForm) {
     });
 }
 
+const isWaitingTicket = {% if entry and entry.status == "WAITING" %}true{% else %}false{% endif %};
+let isCheckingSeat = false;
+
+async function checkWaitlistSeatingUpdate() {
+    if (!isWaitingTicket || isCheckingSeat) return;
+    isCheckingSeat = true;
+    try {
+        const res = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin" });
+        if (!res.ok) return;
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const stillWaiting = Boolean(doc.querySelector('[data-waitlist-status="WAITING"]'));
+        const nowSeated = Boolean(doc.querySelector('[data-waitlist-status="SEATED"]'));
+        if (!stillWaiting || nowSeated) {
+            window.location.reload();
+        }
+    } catch (e) {
+    } finally {
+        isCheckingSeat = false;
+    }
+}
+
 const proto = window.location.protocol === "https:" ? "wss" : "ws";
 function connectWaitlistSocket() {
     const wlGuestSocket = new WebSocket(`${proto}://${window.location.host}/ws/live/${RESTRO_SLUG}/`);
@@ -130,5 +152,14 @@ function connectWaitlistSocket() {
     };
 }
 connectWaitlistSocket();
+
+if (isWaitingTicket) {
+    setInterval(checkWaitlistSeatingUpdate, 3000);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            checkWaitlistSeatingUpdate();
+        }
+    });
+}
 </script>
 {% endblock %}

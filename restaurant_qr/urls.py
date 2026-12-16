@@ -31,6 +31,7 @@ urlpatterns = [
 
     # Manager Admin Dashboard (Scoped by Restaurant Slug)
     path("<slug:restro_slug>/staff/manager/", views.manager_dashboard, name="manager_dashboard"),
+    path("<slug:restro_slug>/staff/manager/reports/", views.manager_reports, name="manager_reports"),
     path("<slug:restro_slug>/staff/manager/menu/delete/<int:item_id>/", views.delete_menu_item, name="delete_menu_item"),
     path("<slug:restro_slug>/staff/manager/table/delete/<int:table_id>/", views.delete_table, name="delete_table"),
 ]

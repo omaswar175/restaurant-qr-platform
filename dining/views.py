@@ -1972,26 +1972,15 @@ def manager_dashboard(request, restro_slug):
     )
 
     upsell_revenue = Decimal("0.00")
-    dish_stats_map = {
-        m.id: {"id": m.id, "name": m.name, "category": m.category, "qty": 0, "revenue": Decimal("0.00")}
-        for m in menu_items
-    }
     turn_durations_mins = []
 
     for o in paid_month_list:
         if o.settled_at and o.created_at and o.settled_at >= o.created_at:
             turn_durations_mins.append((o.settled_at - o.created_at).total_seconds() / 60.0)
         for it in o.items.all():
-            line_sub = it.subtotal()
             if it.is_upsell:
-                upsell_revenue += line_sub
-            if it.menu_item_id in dish_stats_map:
-                dish_stats_map[it.menu_item_id]["qty"] += it.quantity
-                dish_stats_map[it.menu_item_id]["revenue"] += line_sub
+                upsell_revenue += it.subtotal()
 
-    sorted_dishes = sorted(dish_stats_map.values(), key=lambda x: (-x["qty"], -x["revenue"]))
-    top_dishes = sorted_dishes[:5]
-    low_dishes = sorted(dish_stats_map.values(), key=lambda x: (x["qty"], x["revenue"]))[:5]
     avg_turn_mins = round(sum(turn_durations_mins) / len(turn_durations_mins), 1) if turn_durations_mins else None
 
     upi_total = sum(
@@ -2027,10 +2016,6 @@ def manager_dashboard(request, restro_slug):
                 "grand_total": grand_val,
             })
 
-    feedback_qs = CustomerFeedback.objects.filter(restaurant=restaurant).select_related("table")
-    avg_rating_val = feedback_qs.aggregate(avg_r=Avg("rating"))["avg_r"]
-    avg_rating = round(float(avg_rating_val), 1) if avg_rating_val is not None else None
-    recent_feedback = list(feedback_qs[:8])
     promo_combos = list(PromoCombo.objects.filter(restaurant=restaurant).prefetch_related("items"))
 
     ctx = base_context(restaurant)
@@ -2052,12 +2037,7 @@ def manager_dashboard(request, restro_slug):
         "month_revenue": month_revenue,
         "avg_order_value": avg_order_value,
         "upsell_revenue": upsell_revenue,
-        "top_dishes": top_dishes,
-        "low_dishes": low_dishes,
         "avg_turn_mins": avg_turn_mins,
-        "avg_rating": avg_rating,
-        "feedback_count": feedback_qs.count(),
-        "recent_feedback": recent_feedback,
         "promo_combos": promo_combos,
         "upi_total": upi_total,
         "card_total": card_total,
@@ -2067,6 +2047,62 @@ def manager_dashboard(request, restro_slug):
         "message": message,
     })
     return render(request, "staff/manager.html", ctx)
+
+
+@restaurant_staff_required(require_manager=True)
+def manager_reports(request, restro_slug):
+    restaurant = request.restaurant
+    now = timezone.localtime(timezone.now())
+    today_date = now.date()
+    default_month_str = today_date.strftime("%Y-%m")
+
+    selected_month_str = request.GET.get("report_month", default_month_str).strip()
+    try:
+        rep_year, rep_month = map(int, selected_month_str.split("-"))
+        if not (2020 <= rep_year <= 2100 and 1 <= rep_month <= 12):
+            raise ValueError
+    except ValueError:
+        rep_year, rep_month = today_date.year, today_date.month
+        selected_month_str = default_month_str
+
+    selected_paid_qs = Order.objects.filter(
+        restaurant=restaurant,
+        created_at__year=rep_year,
+        created_at__month=rep_month,
+        status="PAID",
+    ).select_related("table").prefetch_related("items__menu_item")
+
+    menu_items = list(MenuItem.objects.filter(restaurant=restaurant).order_by("category", "name"))
+    dish_stats_map = {
+        m.id: {"id": m.id, "name": m.name, "category": m.category, "qty": 0, "revenue": Decimal("0.00")}
+        for m in menu_items
+    }
+
+    for o in selected_paid_qs:
+        for it in o.items.all():
+            line_sub = it.subtotal()
+            if it.menu_item_id in dish_stats_map:
+                dish_stats_map[it.menu_item_id]["qty"] += it.quantity
+                dish_stats_map[it.menu_item_id]["revenue"] += line_sub
+
+    top_dishes = sorted(dish_stats_map.values(), key=lambda x: (-x["qty"], -x["revenue"]))[:5]
+    low_dishes = sorted(dish_stats_map.values(), key=lambda x: (x["qty"], x["revenue"]))[:5]
+
+    feedback_qs = CustomerFeedback.objects.filter(restaurant=restaurant).select_related("table")
+    avg_rating_val = feedback_qs.aggregate(avg_r=Avg("rating"))["avg_r"]
+    avg_rating = round(float(avg_rating_val), 1) if avg_rating_val is not None else None
+    recent_feedback = list(feedback_qs[:20])
+
+    ctx = base_context(restaurant)
+    ctx.update({
+        "selected_month": selected_month_str,
+        "top_dishes": top_dishes,
+        "low_dishes": low_dishes,
+        "avg_rating": avg_rating,
+        "feedback_count": feedback_qs.count(),
+        "recent_feedback": recent_feedback,
+    })
+    return render(request, "staff/reports.html", ctx)
 
 
 @restaurant_staff_required(require_manager=True)
