@@ -35,7 +35,7 @@
         flex-wrap: wrap;
         font-size: clamp(0.85rem, 1vw, 0.98rem);
     }
-    .btn-floor-fs {
+    .btn-floor-fs, .btn-floor-logout {
         background: #1e293b;
         color: #f8fafc;
         border: 1px solid #475569;
@@ -50,6 +50,12 @@
         gap: 5px;
     }
     .btn-floor-fs:hover { background: #334155; }
+    .btn-floor-logout {
+        background: #ef4444;
+        border-color: #ef4444;
+        color: #fff;
+    }
+    .btn-floor-logout:hover { background: #dc2626; }
 
     .wait-banner {
         background: #1e293b;
@@ -223,6 +229,11 @@
             <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
             <span id="wsStatus" class="status-pill online">● Live Sync</span>
             <button type="button" id="floorFsBtn" class="btn-floor-fs" onclick="toggleFloorFullscreen()">🖥️ Full Screen</button>
+            <form method="POST" action="{% url 'staff_logout' restro_slug %}" style="display:inline; margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="btn-floor-logout">🚪 Logout</button>
+            </form>
         </div>
     </header>
 

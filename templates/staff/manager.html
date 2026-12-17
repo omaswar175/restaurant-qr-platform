@@ -35,6 +35,7 @@
         display: flex;
         gap: 10px;
         flex-wrap: wrap;
+        align-items: center;
     }
     .nav-pill-btn {
         display: inline-flex;
@@ -251,6 +252,11 @@
         </div>
         <div class="header-nav-btns">
             <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16; border-color:#10b981;">🖨️ Print All QRs</a>
+            <form method="POST" action="{% url 'staff_logout' restro_slug %}" style="display:inline; margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="nav-pill-btn" style="background:#ef4444; color:#fff; border-color:#ef4444;">🚪 Logout</button>
+            </form>
         </div>
     </header>
 

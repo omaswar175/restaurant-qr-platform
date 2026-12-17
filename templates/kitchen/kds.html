@@ -87,7 +87,7 @@
         transition: background 0.2s ease;
     }
     .btn-audio.enabled { background: #16a34a; }
-    .btn-test-sound, .btn-fullscreen {
+    .btn-test-sound, .btn-fullscreen, .btn-kds-logout {
         background: #1e293b;
         color: #f8fafc;
         border: 1px solid #475569;
@@ -102,6 +102,14 @@
     }
     .btn-fullscreen:hover, .btn-test-sound:hover {
         background: #334155;
+    }
+    .btn-kds-logout {
+        background: #ef4444;
+        border-color: #ef4444;
+        color: #fff;
+    }
+    .btn-kds-logout:hover {
+        background: #dc2626;
     }
 
     .kds-grid {
@@ -331,6 +339,11 @@
             <button type="button" id="fullscreenBtn" class="btn-fullscreen" onclick="toggleTVFullscreen()">
                 🖥️ TV Full Screen
             </button>
+            <form method="POST" action="{% url 'staff_logout' restro_slug %}" style="display:inline; margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" class="btn-kds-logout">🚪 Logout</button>
+            </form>
         </div>
     </div>
 

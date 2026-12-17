@@ -20,6 +20,7 @@ import qrcode.image.svg
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.conf import settings
+from django.contrib.auth import logout as auth_logout
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -86,6 +87,16 @@ def restaurant_staff_required(require_manager=False, json_response=False):
             return view_func(request, restro_slug, *args, **kwargs)
         return _wrapped
     return decorator
+
+
+@require_POST
+def staff_logout(request, restro_slug):
+    restaurant = get_restaurant_or_404(restro_slug)
+    next_url = request.POST.get("next", "").strip()
+    if not next_url.startswith("/"):
+        next_url = f"/{restaurant.slug}/staff/manager/"
+    auth_logout(request)
+    return redirect(f"/admin/login/?next={next_url}")
 
 
 def is_rate_limited(request, scope, limit=10, window_secs=60):

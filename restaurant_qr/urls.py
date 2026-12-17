@@ -15,6 +15,7 @@ urlpatterns = [
     path("<slug:restro_slug>/kds/", views.kitchen_display, name="kitchen_display"),
     path("<slug:restro_slug>/staff/floor/", views.staff_floor_map, name="staff_floor_map"),
     path("<slug:restro_slug>/staff/qr-codes/", views.qr_print_sheet, name="qr_print_sheet"),
+    path("<slug:restro_slug>/staff/logout/", views.staff_logout, name="staff_logout"),
 
     # API Routes (Scoped by Restaurant Slug)
     path("<slug:restro_slug>/api/loyalty/lookup/", views.api_loyalty_lookup, name="api_loyalty_lookup"),
