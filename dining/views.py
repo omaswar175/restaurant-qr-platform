@@ -1785,6 +1785,22 @@ def manager_dashboard(request, restro_slug):
                 combo.items.set(matched_items)
                 message = f"Combo '{title}' (₹{combo_price}) is now live on the menu!"
 
+        elif action == "toggle_combo_active":
+            combo = get_object_or_404(PromoCombo, id=request.POST.get("combo_id"), restaurant=restaurant)
+            combo.is_active = not combo.is_active
+            combo.save(update_fields=["is_active"])
+            message = (
+                f"Combo offer '{combo.title}' is now LIVE on the menu!"
+                if combo.is_active
+                else f"Combo offer '{combo.title}' ended and removed from the customer menu!"
+            )
+
+        elif action == "delete_combo":
+            combo = get_object_or_404(PromoCombo, id=request.POST.get("combo_id"), restaurant=restaurant)
+            combo_title = combo.title
+            combo.delete()
+            message = f"Combo offer '{combo_title}' deleted!"
+
         elif action == "toggle_availability":
             item = get_object_or_404(MenuItem, id=request.POST.get("item_id"), restaurant=restaurant)
             item.is_available = not item.is_available
@@ -2027,7 +2043,7 @@ def manager_dashboard(request, restro_slug):
                 "grand_total": grand_val,
             })
 
-    promo_combos = list(PromoCombo.objects.filter(restaurant=restaurant).prefetch_related("items"))
+    promo_combos = list(PromoCombo.objects.filter(restaurant=restaurant).prefetch_related("items").order_by("-is_active", "-id"))
 
     ctx = base_context(restaurant)
     ctx.update({

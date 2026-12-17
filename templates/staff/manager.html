@@ -185,6 +185,48 @@
         font-size: 0.85rem;
         font-weight: 700;
     }
+    .btn-expire {
+        background: #f59e0b;
+        color: #111827;
+        border: none;
+        padding: 6px 11px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+    .btn-reactivate {
+        background: #10b981;
+        color: #052e16;
+        border: none;
+        padding: 6px 11px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+
+    .combo-manage-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 12px;
+    }
+    .combo-manage-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 10px 14px;
+    }
+    .combo-manage-row.expired {
+        opacity: 0.72;
+        border-style: dashed;
+    }
 
     .qr-list {
         display: grid;
@@ -518,6 +560,50 @@
                 </select>
                 <button type="submit" class="btn-primary" style="background:#f59e0b; color:#111827;">Publish Combo Deal</button>
             </form>
+
+            {% if promo_combos %}
+            <div style="margin-top:16px; border-top:1px dashed #334155; padding-top:12px;">
+                <div style="font-size:0.82rem; color:#94a3b8; font-weight:700; margin-bottom:8px;">
+                    Manage Combo Offers ({{ promo_combos|length }}):
+                </div>
+                <div class="combo-manage-list">
+                    {% for c in promo_combos %}
+                    <div class="combo-manage-row {% if not c.is_active %}expired{% endif %}">
+                        <div>
+                            <strong style="color:#f8fafc;">{{ c.title }}</strong>
+                            <span style="color:#fbbf24; font-weight:800;">— ₹{{ c.combo_price }}</span>
+                            {% if c.is_active %}
+                                <span style="background:#065f46; color:#6ee7b7; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Active</span>
+                            {% else %}
+                                <span style="background:#334155; color:#cbd5e1; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Ended</span>
+                            {% endif %}
+                            <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">
+                                {% for ci in c.items.all %}{{ ci.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <form method="POST" class="js-ajax-form" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="toggle_combo_active">
+                                <input type="hidden" name="combo_id" value="{{ c.id }}">
+                                {% if c.is_active %}
+                                    <button type="submit" class="btn-expire">End Offer</button>
+                                {% else %}
+                                    <button type="submit" class="btn-reactivate">Re-Activate</button>
+                                {% endif %}
+                            </form>
+                            <form method="POST" class="js-ajax-form" style="margin:0;" onsubmit="return confirm('Delete combo offer {{ c.title|escapejs }}?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_combo">
+                                <input type="hidden" name="combo_id" value="{{ c.id }}">
+                                <button type="submit" class="btn-danger">Delete</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
         </div>
 
         <div class="mgr-card">
@@ -607,8 +693,56 @@
         </div>
     </div>
 
-    <div class="mgr-card">
-        <h2>📋 Live Menu Items ({{ menu_items|length }} Dishes)</h2>
+    <div class="mgr-card" id="liveMenuSection">
+        <h2>📋 Live Menu Items ({{ menu_items|length }} Dishes) &amp; Combo Offers ({{ promo_combos|length }})</h2>
+
+        <div id="liveMenuComboBlock" style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px 16px; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <strong style="color:#fbbf24; font-size:0.98rem;">🔥 Combo Offers (End Expired Offers or Delete)</strong>
+                <small style="color:#94a3b8;">Ending an offer removes it from the customer menu immediately.</small>
+            </div>
+            {% if promo_combos %}
+            <div class="combo-manage-list" style="margin-top:8px;">
+                {% for c in promo_combos %}
+                <div class="combo-manage-row {% if not c.is_active %}expired{% endif %}" style="background:#1e293b;">
+                    <div>
+                        <strong style="color:#f8fafc;">{{ c.title }}</strong>
+                        <span style="color:#fbbf24; font-weight:800;">— ₹{{ c.combo_price }}</span>
+                        {% if c.is_active %}
+                            <span style="background:#065f46; color:#6ee7b7; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Active</span>
+                        {% else %}
+                            <span style="background:#334155; color:#cbd5e1; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Ended</span>
+                        {% endif %}
+                        <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">
+                            {% for ci in c.items.all %}{{ ci.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <form method="POST" class="js-ajax-form" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="toggle_combo_active">
+                            <input type="hidden" name="combo_id" value="{{ c.id }}">
+                            {% if c.is_active %}
+                                <button type="submit" class="btn-expire">End Offer</button>
+                            {% else %}
+                                <button type="submit" class="btn-reactivate">Re-Activate</button>
+                            {% endif %}
+                        </form>
+                        <form method="POST" class="js-ajax-form" style="margin:0;" onsubmit="return confirm('Delete combo offer {{ c.title|escapejs }}?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_combo">
+                            <input type="hidden" name="combo_id" value="{{ c.id }}">
+                            <button type="submit" class="btn-danger">Delete</button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="color:#64748b; margin:0; font-size:0.86rem;">No combo offers created yet.</p>
+            {% endif %}
+        </div>
+
         <div class="table-responsive" id="liveMenuTable">
             <table class="menu-table">
                 <thead>
@@ -741,6 +875,12 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
             bindBillsFocusHandlers();
         }
 
+        const freshComboBlock = doc.getElementById("liveMenuComboBlock");
+        const currentComboBlock = document.getElementById("liveMenuComboBlock");
+        if (freshComboBlock && currentComboBlock && freshComboBlock.innerHTML !== currentComboBlock.innerHTML) {
+            currentComboBlock.innerHTML = freshComboBlock.innerHTML;
+        }
+
         const freshMenu = doc.getElementById("liveMenuTable");
         const currentMenu = document.getElementById("liveMenuTable");
         if (freshMenu && currentMenu && freshMenu.innerHTML !== currentMenu.innerHTML) {
@@ -841,6 +981,12 @@ const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
                     isPointerInBills = false;
                     bindBillsFocusHandlers();
                 }
+            }
+
+            const freshComboBlock = doc.getElementById("liveMenuComboBlock");
+            const currentComboBlock = document.getElementById("liveMenuComboBlock");
+            if (freshComboBlock && currentComboBlock && freshComboBlock.innerHTML !== currentComboBlock.innerHTML) {
+                currentComboBlock.innerHTML = freshComboBlock.innerHTML;
             }
 
             if (!isTypingInMenu) {
