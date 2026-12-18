@@ -35,7 +35,7 @@
         flex-wrap: wrap;
         font-size: clamp(0.85rem, 1vw, 0.98rem);
     }
-    .btn-floor-fs, .btn-floor-logout {
+    .btn-floor-fs, .btn-floor-logout, .btn-floor-voice {
         background: #1e293b;
         color: #f8fafc;
         border: 1px solid #475569;
@@ -50,6 +50,16 @@
         gap: 5px;
     }
     .btn-floor-fs:hover { background: #334155; }
+    .btn-floor-voice.voice-on {
+        background: #065f46;
+        border-color: #10b981;
+        color: #ecfdf5;
+    }
+    .btn-floor-voice.voice-off {
+        background: #334155;
+        border-color: #64748b;
+        color: #cbd5e1;
+    }
     .btn-floor-logout {
         background: #ef4444;
         border-color: #ef4444;
@@ -206,16 +216,23 @@
     .table-alert-reason:empty {
         display: none;
     }
-    #matchToast {
+    #matchToast, #servedVoiceToast {
         display: none;
-        background: #065f46;
-        color: #ecfdf5;
-        border: 1px solid #10b981;
         padding: 10px 14px;
         border-radius: 10px;
         margin-bottom: 14px;
         font-weight: 700;
-        font-size: 0.9rem;
+        font-size: 0.92rem;
+    }
+    #matchToast {
+        background: #065f46;
+        color: #ecfdf5;
+        border: 1px solid #10b981;
+    }
+    #servedVoiceToast {
+        background: #1e3a8a;
+        color: #eff6ff;
+        border: 1px solid #60a5fa;
     }
 </style>
 {% endblock %}
@@ -228,6 +245,7 @@
             <span>Total Orders: <strong>{{ total_orders }}</strong></span>
             <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
             <span id="wsStatus" class="status-pill online">● Live Sync</span>
+            <button type="button" id="floorVoiceBtn" class="btn-floor-voice voice-on" onclick="toggleFloorServedVoice()">🔊 Served Voice ON</button>
             <button type="button" id="floorFsBtn" class="btn-floor-fs" onclick="toggleFloorFullscreen()">🖥️ Full Screen</button>
             <form method="POST" action="{% url 'staff_logout' restro_slug %}" style="display:inline; margin:0;">
                 {% csrf_token %}
@@ -252,6 +270,7 @@
         <small style="color:#94a3b8;">Strict First-Come, First-Served queue • Updates live from Entrance Waitlist QR</small>
     </div>
 
+    <div id="servedVoiceToast"></div>
     <div id="matchToast"></div>
 
     <div class="floor-layout">
@@ -359,6 +378,85 @@
 <script>const RESTRO_SLUG = "{{ restro_slug|escapejs }}";</script>
 <script src="{% static 'js/realtime.js' %}?v=2"></script>
 <script>
+const FLOOR_VOICE_STORAGE_KEY = "avega_floor_served_voice_enabled";
+let floorServedVoiceEnabled = localStorage.getItem(FLOOR_VOICE_STORAGE_KEY) !== "0";
+const announcedServedOrders = new Map();
+
+function syncFloorVoiceButton() {
+    const btn = document.getElementById("floorVoiceBtn");
+    if (!btn) return;
+    btn.textContent = floorServedVoiceEnabled ? "🔊 Served Voice ON" : "🔇 Served Voice OFF";
+    btn.classList.toggle("voice-on", floorServedVoiceEnabled);
+    btn.classList.toggle("voice-off", !floorServedVoiceEnabled);
+}
+
+function unlockFloorSpeech() {
+    try {
+        if ("speechSynthesis" in window) {
+            if (window.speechSynthesis.paused) {
+                window.speechSynthesis.resume();
+            }
+            const warmUp = new SpeechSynthesisUtterance("");
+            warmUp.volume = 0;
+            window.speechSynthesis.speak(warmUp);
+        }
+    } catch (e) {}
+}
+
+function speakOrderServed(tableNo) {
+    const cleanTable = String(tableNo ?? "").trim();
+    if (!cleanTable) return;
+
+    const message = `The order ready for table ${cleanTable}. Serve this to table ${cleanTable}.`;
+    const toast = document.getElementById("servedVoiceToast");
+    if (toast) {
+        toast.style.display = "block";
+        toast.textContent = `🔊 ${message}`;
+    }
+
+    if (!floorServedVoiceEnabled || !("speechSynthesis" in window)) return;
+
+    try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(message);
+        utterance.lang = "en-IN";
+        utterance.rate = 0.98;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        window.speechSynthesis.speak(utterance);
+    } catch (err) {
+        console.warn("Floor TTS announcement failed:", err);
+    }
+}
+
+function toggleFloorServedVoice() {
+    floorServedVoiceEnabled = !floorServedVoiceEnabled;
+    localStorage.setItem(FLOOR_VOICE_STORAGE_KEY, floorServedVoiceEnabled ? "1" : "0");
+    syncFloorVoiceButton();
+    if (floorServedVoiceEnabled) {
+        unlockFloorSpeech();
+    } else if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+}
+
+function announceServedOrderEvent(data) {
+    if (!data || data.event !== "ORDER_STATUS" || data.status !== "SERVED") return;
+    const dedupeKey = String(data.order_id ?? `table-${data.table}-${data.token_number ?? ""}`);
+    const now = Date.now();
+    const lastAnnounced = announcedServedOrders.get(dedupeKey) || 0;
+    if (now - lastAnnounced < 4000) return;
+    announcedServedOrders.set(dedupeKey, now);
+
+    speakOrderServed(data.table);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    syncFloorVoiceButton();
+    keepFloorAwake();
+});
+document.addEventListener("pointerdown", unlockFloorSpeech, { once: true });
+
 function syncFloorFullscreenButton() {
     const btn = document.getElementById("floorFsBtn");
     if (!btn) return;
@@ -381,7 +479,6 @@ async function keepFloorAwake() {
         }
     } catch (e) {}
 }
-document.addEventListener("DOMContentLoaded", keepFloorAwake);
 
 (function initFloorLiveSync() {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -395,6 +492,7 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
         isSubmittingFloorForm = false;
         isSyncing = false;
         isPointerInSidebar = false;
+        syncFloorVoiceButton();
     });
 
     function bindSidebarFocusHandlers() {
@@ -430,6 +528,7 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
         patchBlockIfChanged(doc, "floorKpiBar");
         patchBlockIfChanged(doc, "floorWaitBanner");
         patchBlockIfChanged(doc, "floorTablesGrid");
+        syncFloorVoiceButton();
 
         const activeTag = document.activeElement?.tagName;
         const isInteracting = !forceSidebar && (
@@ -547,6 +646,10 @@ document.addEventListener("DOMContentLoaded", keepFloorAwake);
             try {
                 const data = JSON.parse(e.data);
                 const evt = data.event || data.type || "";
+
+                if (evt === "ORDER_STATUS" && data.status === "SERVED") {
+                    announceServedOrderEvent(data);
+                }
 
                 if (evt === "TABLE_UPDATE" && data.status === "AVAILABLE" && data.suggested_guest) {
                     const toast = document.getElementById("matchToast");
