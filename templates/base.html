@@ -4,7 +4,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}{{ brand_name|default:"TableFlow" }}{% endblock %}</title>
+    <title>{% block title %}{{ brand_name|default:"CaféFlow" }}{% endblock %}</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #140e0b;
+            color: #faf5ef;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+    </style>
     {% block extra_css %}{% endblock %}
 </head>
 <body>

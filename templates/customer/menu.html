@@ -6,12 +6,12 @@
 
 {% block content %}
 <style>
-    /* 3D ROTATING PLATTER INTRO OVERLAY */
+    /* 3D ROTATING SHOWCASE INTRO OVERLAY */
     #heroShowcase {
         position: fixed;
         inset: 0;
         z-index: 9999;
-        background: radial-gradient(circle at 65% 40%, #d97706 0%, #78350f 55%, #1c1917 100%);
+        background: radial-gradient(circle at 65% 40%, #d97706 0%, #78350f 55%, #1c1410 100%);
         color: #fffbeb;
         overflow: hidden;
         display: flex;
@@ -80,7 +80,7 @@
         bottom: 24px;
         width: 260px;
         height: 70px;
-        background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%);
+        background: linear-gradient(180deg, #faf6f0 0%, #d6c7b8 100%);
         border-radius: 50%;
         box-shadow: 0 22px 45px rgba(0, 0, 0, 0.65), inset 0 4px 10px #fff;
         transform: rotateX(62deg);
@@ -90,7 +90,7 @@
         bottom: -22px;
         width: 86px;
         height: 62px;
-        background: linear-gradient(90deg, #94a3b8, #f1f5f9, #64748b);
+        background: linear-gradient(90deg, #9c8878, #faf6f0, #6e5a4f);
         border-radius: 0 0 18px 18px;
     }
     .platter-orbit {
@@ -113,7 +113,7 @@
         box-shadow: 0 14px 28px rgba(0, 0, 0, 0.55);
         transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease;
         cursor: pointer;
-        background: #1e293b;
+        background: #281d17;
     }
     .orbit-dish img {
         width: 100%;
@@ -163,7 +163,7 @@
     }
     .btn-hero-add {
         background: #f59e0b;
-        color: #1c1917;
+        color: #1c1410;
         border: none;
         padding: 11px 16px;
         border-radius: 999px;
@@ -172,8 +172,8 @@
         cursor: pointer;
     }
     .btn-hero-menu {
-        background: #ffffff;
-        color: #0f172a;
+        background: #faf6f0;
+        color: #1c1410;
         border: none;
         padding: 11px 18px;
         border-radius: 999px;
@@ -203,7 +203,7 @@
     .avega-brand-pill {
         display: inline-block;
         background: linear-gradient(135deg, #f59e0b, #d97706);
-        color: #111827;
+        color: #1c1410;
         font-weight: 900;
         font-size: 0.72rem;
         letter-spacing: 1.4px;
@@ -216,7 +216,7 @@
 
     .promo-strip {
         background: linear-gradient(135deg, #fef3c7, #fde68a);
-        border: 1px solid #f59e0b;
+        border: 1px solid #d97706;
         color: #78350f;
         border-radius: 14px;
         padding: 10px 14px;
@@ -291,47 +291,47 @@
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        background: #f1f5f9;
-        border: 1px solid #cbd5e1;
+        background: #faf6f0;
+        border: 1px solid #d6c7b8;
         padding: 4px 10px;
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 700;
-        color: #0f172a;
+        color: #1c1410;
         cursor: pointer;
         user-select: none;
     }
     .addon-chip input[type="checkbox"] {
-        accent-color: #059669;
+        accent-color: #c26d1f;
         margin: 0;
     }
     .dish-note-input {
         width: 100%;
         margin-top: 8px;
         padding: 6px 10px;
-        border: 1px solid #cbd5e1;
+        border: 1px solid #d6c7b8;
         border-radius: 8px;
         font-size: 0.8rem;
         box-sizing: border-box;
-        background: #f8fafc;
-        color: #0f172a;
+        background: #faf6f0;
+        color: #1c1410;
     }
 
     .game-modal {
         width: min(96vw, 490px);
         max-height: 92vh;
         overflow-y: auto;
-        background: #0f172a;
-        color: #f8fafc;
-        border: 1px solid #334155;
+        background: #140e0b;
+        color: #faf5ef;
+        border: 1px solid #3d2c22;
         border-radius: 20px;
         padding: 16px;
     }
     .game-modal::backdrop { background: rgba(0, 0, 0, 0.78); }
 
     .lounge-progress {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: #241914;
+        border: 1px solid #3d2c22;
         border-radius: 12px;
         padding: 8px 12px;
         margin: 10px 0;
@@ -347,11 +347,11 @@
         font-size: 0.74rem;
     }
     .p-step {
-        background: #0f172a;
-        color: #64748b;
+        background: #140e0b;
+        color: #9e8b7d;
         padding: 5px 4px;
         border-radius: 6px;
-        border: 1px solid #334155;
+        border: 1px solid #3d2c22;
     }
     .p-step.done {
         background: #064e3b;
@@ -384,9 +384,9 @@
         margin: 10px 0 14px;
     }
     .g-tab {
-        background: #1e293b;
-        color: #e2e8f0;
-        border: 1px solid #334155;
+        background: #241914;
+        color: #e7dacb;
+        border: 1px solid #3d2c22;
         padding: 11px 6px;
         border-radius: 11px;
         font-size: 0.88rem;
@@ -395,18 +395,18 @@
     }
     .g-tab.active {
         background: #f59e0b;
-        color: #111827;
+        color: #1c1410;
         border-color: #fbbf24;
     }
 
     .mg-card {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: #241914;
+        border: 1px solid #3d2c22;
         border-radius: 14px;
         padding: 14px;
     }
     .mg-btn {
-        background: #2563eb;
+        background: #c26d1f;
         color: #fff;
         border: none;
         border-radius: 11px;
@@ -417,7 +417,7 @@
     }
     .mg-btn-amber {
         background: #f59e0b;
-        color: #111827;
+        color: #1c1410;
         border: none;
         border-radius: 11px;
         padding: 12px 14px;
@@ -445,12 +445,12 @@
     }
     .ttt-cell {
         height: 78px;
-        background: #0f172a;
-        border: 2px solid #475569;
+        background: #140e0b;
+        border: 2px solid #4f392c;
         border-radius: 12px;
         font-size: 2rem;
         font-weight: 900;
-        color: #f8fafc;
+        color: #faf5ef;
         cursor: pointer;
     }
 
@@ -461,9 +461,9 @@
         margin-bottom: 10px;
     }
     .era-pill {
-        background: #0f172a;
-        color: #cbd5e1;
-        border: 1px solid #475569;
+        background: #140e0b;
+        color: #d6c7b8;
+        border: 1px solid #4f392c;
         padding: 6px 10px;
         border-radius: 999px;
         font-size: 0.78rem;
@@ -471,16 +471,16 @@
         cursor: pointer;
     }
     .era-pill.active {
-        background: #38bdf8;
-        color: #0f172a;
-        border-color: #7dd3fc;
+        background: #f59e0b;
+        color: #1c1410;
+        border-color: #fde68a;
     }
     .trivia-opt {
         width: 100%;
         text-align: left;
-        background: #0f172a;
-        color: #f8fafc;
-        border: 2px solid #475569;
+        background: #140e0b;
+        color: #faf5ef;
+        border: 2px solid #4f392c;
         border-radius: 12px;
         padding: 12px 14px;
         font-size: 0.98rem;
@@ -492,8 +492,8 @@
     .trivia-opt.wrong { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
 
     .charades-card {
-        background: linear-gradient(135deg, #1e1b4b, #312e81);
-        border: 2px solid #818cf8;
+        background: linear-gradient(135deg, #2d1b12, #451a03);
+        border: 2px solid #d97706;
         border-radius: 16px;
         padding: 24px 16px;
         text-align: center;
@@ -520,14 +520,14 @@
     }
 </style>
 
-<!-- FULL-SCREEN 3D ROTATING PLATTER INTRO -->
+<!-- FULL-SCREEN 3D ROTATING CAFÉ SHOWCASE -->
 <section id="heroShowcase">
     <div class="showcase-nav">
         <span class="showcase-brand">✦ {{ brand_name }} • {{ restaurant_name }} (Table {{ table.number }})</span>
-        <button type="button" class="btn-skip-intro" onclick="enterFullMenu()">Open Menu ✕</button>
+        <button type="button" class="btn-skip-intro" onclick="enterFullMenu()">Open Café Menu ✕</button>
     </div>
 
-    <div class="giant-bg-word" id="heroBgWord">FLAVOUR</div>
+    <div class="giant-bg-word" id="heroBgWord">ESPRESSO</div>
 
     <div class="platter-stage" id="platterStage">
         <div class="pedestal-pillar"></div>
@@ -536,43 +536,43 @@
     </div>
 
     <div class="showcase-details">
-        <div class="showcase-kicker" id="heroCategory">CHEF'S SIGNATURE</div>
-        <h2 class="showcase-title" id="heroTitle">Signature Platter</h2>
-        <p class="showcase-desc" id="heroDesc">Freshly prepared to order at {{ restaurant_name }}.</p>
+        <div class="showcase-kicker" id="heroCategory">BARISTA'S SIGNATURE</div>
+        <h2 class="showcase-title" id="heroTitle">Signature Brew</h2>
+        <p class="showcase-desc" id="heroDesc">Freshly pulled &amp; baked to order at {{ restaurant_name }}.</p>
         <div class="showcase-footer">
-            <span class="showcase-price" id="heroPrice">₹280</span>
+            <span class="showcase-price" id="heroPrice">₹190</span>
             <div class="showcase-cta-group">
                 <button type="button" class="btn-hero-add" id="heroQuickAddBtn">+ Quick Add</button>
-                <button type="button" class="btn-hero-menu" onclick="enterFullMenu()">Explore Menu →</button>
+                <button type="button" class="btn-hero-menu" onclick="enterFullMenu()">Explore Café Menu →</button>
             </div>
         </div>
         <div class="orbit-dots" id="orbitDots"></div>
     </div>
 </section>
 
-<!-- MAIN ORDERING MENU -->
+<!-- MAIN CAFÉ ORDERING MENU -->
 <div class="app-shell" id="mainMenuShell" data-restro-slug="{{ restro_slug }}" data-geofence="{{ enforce_geofence|yesno:'true,false' }}">
     <header class="top-bar">
         <div>
             <span class="avega-brand-pill">{{ brand_name }}</span>
             <h1>{{ restaurant_name }}</h1>
-            <span class="badge">Table {{ table.number }} • {{ brand_name }} Dining</span>
+            <span class="badge">Table {{ table.number }} • {{ brand_name }} Café</span>
         </div>
         <div class="header-actions">
             <button type="button" class="btn-pill" onclick="document.getElementById('wifiModal').showModal()">📶 Wi-Fi</button>
             <button type="button" class="btn-pill alert-btn" onclick="document.getElementById('waiterModal').showModal()">🔔 Service</button>
-            <button type="button" class="btn-pill" style="background:#f59e0b; color:#111; font-weight:800;" onclick="openGameLounge()">🎮 Games</button>
+            <button type="button" class="btn-pill" style="background:#f59e0b; color:#1c1410; font-weight:800;" onclick="openGameLounge()">🎮 Games</button>
             <button type="button" class="btn-pill" onclick="reopenShowcase()">✨ 3D</button>
         </div>
     </header>
 
     <div id="settledSessionNotice" data-ended="{{ session_ended|yesno:'1,0' }}">
-        🔒 This table's previous bill is settled. Please scan the table QR code again (or open via your waitlist seating link) to start a new order.
+        🔒 This table's previous bill is settled. Please scan the table QR code again (or open via your waitlist seating link) to start a new café order.
     </div>
 
     {% if promo_combos %}
     <section class="promo-strip">
-        <strong style="font-size:0.88rem; display:block;">🔥 Chef Combo Deals (Auto-Discount at Checkout)</strong>
+        <strong style="font-size:0.88rem; display:block;">🔥 Café Combo Deals (Auto-Discount at Checkout)</strong>
         {% for combo in promo_combos %}
         <div class="promo-card-row">
             <div>
@@ -591,11 +591,11 @@
     </section>
     {% endif %}
 
-    <!-- DIRECT SHOPPING & PRICE COMPARISON LINK FOR WOMEN -->
+    <!-- DIRECT SHOPPING & PRICE COMPARISON LINK -->
     <a href="https://shopping.google.co.in/" target="_blank" rel="noopener noreferrer" class="shop-compare-banner">
         <div>
-            <strong style="font-size:0.88rem; display:block;">🛍️ Fashion & Beauty Price Compare</strong>
-            <span style="font-size:0.75rem; color:#9d174d;">Compare product prices across Myntra, Ajio, Nykaa, Amazon, Flipkart & Meesho</span>
+            <strong style="font-size:0.88rem; display:block;">🛍️ Fashion &amp; Beauty Price Compare</strong>
+            <span style="font-size:0.75rem; color:#9d174d;">Compare product prices across Myntra, Ajio, Nykaa, Amazon, Flipkart &amp; Meesho</span>
         </div>
         <span class="shop-compare-cta">Compare Prices ↗</span>
     </a>
@@ -604,45 +604,46 @@
     {% if active_orders %}
     <section class="live-tracker" id="liveTracker">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <strong>🍳 Live Order Tracker — Table {{ table.number }}</strong>
-            <button type="button" onclick="openGameLounge()" style="background:#1e293b; color:#fde68a; border:none; padding:6px 12px; border-radius:999px; font-size:0.82rem; font-weight:800; cursor:pointer;">
+            <strong>☕ Live Order Tracker — Table {{ table.number }}</strong>
+            <button type="button" onclick="openGameLounge()" style="background:#1c1410; color:#fde68a; border:none; padding:6px 12px; border-radius:999px; font-size:0.82rem; font-weight:800; cursor:pointer;">
                 🎮 Play While You Wait
             </button>
         </div>
         {% for order in active_orders %}
-        <div class="tracker-row" id="cust-order-{{ order.id }}" style="padding:8px 0; border-bottom:1px dashed #cbd5e1;">
+        <div class="tracker-row" id="cust-order-{{ order.id }}" style="padding:8px 0; border-bottom:1px dashed #d6c7b8;">
             <div class="tracker-order-main">
                 <div><strong>Order #{{ order.token_number }}</strong> — <span class="order-status-text">
                     {% if order.status == 'PREPARING' %}
-                        🔥 Chef is cooking ({{ order.estimated_mins|default:15 }} mins)
+                        ☕ Barista is preparing ({{ order.estimated_mins|default:8 }} mins)
                     {% elif order.status == 'READY' or order.status == 'SERVED' %}
                         ✅ Ready to Serve!
                     {% else %}
-                        ⏳ Sent to Kitchen
+                        ⏳ Sent to Barista KDS
                     {% endif %}
                 </span></div>
                 <div class="cust-timer-slot">
                 {% if order.status == 'PREPARING' and order.prep_started_at %}
-                <small class="cust-countdown" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}" style="color:#ea580c; font-weight:700;">⏱ Estimated time remaining: {{ order.estimated_mins|default:15 }}m 00s</small>
+                <small class="cust-countdown" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:8 }}" style="color:#c26d1f; font-weight:700;">⏱ Estimated time remaining: {{ order.estimated_mins|default:8 }}m 00s</small>
                 {% endif %}
                 </div>
             </div>
             <span>₹{{ order.total_amount }}</span>
         </div>
         {% endfor %}
-        <a href="{% url 'customer_checkout' restro_slug table.slug %}" class="btn-secondary">View Bill & Pay →</a>
+        <a href="{% url 'customer_checkout' restro_slug table.slug %}" class="btn-secondary">View Bill &amp; Pay →</a>
     </section>
     {% endif %}
     </div>
 
     <nav class="category-tabs">
         <button type="button" class="tab active" onclick="filterMenu('ALL', this)">All</button>
+        <button type="button" class="tab" onclick="filterMenu('ESPRESSO', this)">Espresso</button>
+        <button type="button" class="tab" onclick="filterMenu('COLD_BREW', this)">Cold Brew</button>
+        <button type="button" class="tab" onclick="filterMenu('TEA_MATCHA', this)">Tea &amp; Matcha</button>
+        <button type="button" class="tab" onclick="filterMenu('BAKERY', this)">Bakery</button>
+        <button type="button" class="tab" onclick="filterMenu('PASTRIES', this)">Pastries</button>
+        <button type="button" class="tab" onclick="filterMenu('COMBOS', this)">Combos</button>
         <button type="button" class="tab non-veg-tab" onclick="filterMenu('NON_VEG', this)">🔴 Non-Veg</button>
-        <button type="button" class="tab" onclick="filterMenu('STARTERS', this)">Starters</button>
-        <button type="button" class="tab" onclick="filterMenu('MAINS', this)">Mains</button>
-        <button type="button" class="tab" onclick="filterMenu('BREADS', this)">Breads & Rice</button>
-        <button type="button" class="tab" onclick="filterMenu('BEVERAGES', this)">Beverages</button>
-        <button type="button" class="tab" onclick="filterMenu('DESSERTS', this)">Desserts</button>
     </nav>
 
     <main class="menu-list">
@@ -678,19 +679,22 @@
                        id="note-{{ item.id }}"
                        class="dish-note-input"
                        maxlength="120"
-                       placeholder="Extra request (e.g. Extra curry, less spicy) — Free">
+                       placeholder="Barista note (e.g. oat milk, less sweet, extra shot) — Free">
             </div>
             <div class="dish-actions">
                 <select id="spice-{{ item.id }}" class="spice-select">
+                    <option value="Hot" selected>Hot 🔥</option>
+                    <option value="Iced">Iced 🧊</option>
+                    <option value="Regular">Regular</option>
                     <option value="Mild">Mild</option>
-                    <option value="Medium" selected>Medium</option>
-                    <option value="Spicy">Spicy 🔥</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Spicy">Spicy</option>
                 </select>
                 <button type="button" class="btn-add" onclick="addDishWithExtras({{ item.id }}, '{{ item.name|escapejs }}', {{ item.price }})">+ Add</button>
             </div>
         </article>
         {% empty %}
-        <p class="empty-msg">No menu items added yet. Add dishes in <code>/{{ restro_slug }}/staff/manager/</code>.</p>
+        <p class="empty-msg">No café items added yet. Add items in <code>/{{ restro_slug }}/staff/manager/</code>.</p>
         {% endfor %}
     </main>
 
@@ -708,32 +712,32 @@
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <div>
             <h3 style="margin:0; font-size:1.08rem;" id="loungeHeaderTitle">🎮 {{ brand_name }} Play Hub • Table {{ table.number }}</h3>
-            <small style="color:#94a3b8;">{{ restaurant_name }} • Quick Solo & Pass-the-Phone Games</small>
+            <small style="color:#b8a799;">{{ restaurant_name }} • Quick Solo &amp; Pass-the-Phone Games</small>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
-            <button type="button" id="langToggleBtn" onclick="toggleLoungeLang()" style="background:#1e293b; color:#fde68a; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-weight:800; font-size:0.8rem; cursor:pointer;">
+            <button type="button" id="langToggleBtn" onclick="toggleLoungeLang()" style="background:#241914; color:#fde68a; border:1px solid #4f392c; border-radius:8px; padding:6px 10px; font-weight:800; font-size:0.8rem; cursor:pointer;">
                 EN / हिंदी
             </button>
-            <button type="button" onclick="document.getElementById('gameModal').close()" style="background:#334155; color:#fff; border:none; border-radius:8px; padding:6px 11px; font-weight:800; cursor:pointer;">✕</button>
+            <button type="button" onclick="document.getElementById('gameModal').close()" style="background:#3d2c22; color:#fff; border:none; border-radius:8px; padding:6px 11px; font-weight:800; cursor:pointer;">✕</button>
         </div>
     </div>
 
     <div class="lounge-progress" id="loungeProgressBox">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span id="loungeOrderLabel" style="color:#cbd5e1; font-weight:700;">🍽️ Kitchen Status</span>
+            <span id="loungeOrderLabel" style="color:#e7dacb; font-weight:700;">☕ Barista Status</span>
             <span id="loungeEtaBadge" style="color:#fbbf24; font-weight:800;">
                 {% if active_orders %}In Progress{% else %}Ready to Order{% endif %}
             </span>
         </div>
         <div class="progress-steps">
             <div class="p-step {% if active_orders %}done{% endif %}" id="stepReceived">1. Order Received</div>
-            <div class="p-step {% for o in active_orders %}{% if o.status == 'PREPARING' %}active{% elif o.status == 'READY' or o.status == 'SERVED' %}done{% endif %}{% endfor %}" id="stepPreparing">2. Chef Preparing</div>
-            <div class="p-step {% for o in active_orders %}{% if o.status == 'READY' or o.status == 'SERVED' %}done{% endif %}{% endfor %}" id="stepPlating">3. Plating & Ready</div>
+            <div class="p-step {% for o in active_orders %}{% if o.status == 'PREPARING' %}active{% elif o.status == 'READY' or o.status == 'SERVED' %}done{% endif %}{% endfor %}" id="stepPreparing">2. Barista Preparing</div>
+            <div class="p-step {% for o in active_orders %}{% if o.status == 'READY' or o.status == 'SERVED' %}done{% endif %}{% endfor %}" id="stepPlating">3. Plating &amp; Ready</div>
         </div>
     </div>
 
     <div id="foodArrivalBanner" class="food-arrival-banner">
-        🍽️ Your food is arriving! Enjoy your meal at {{ restaurant_name }}!
+        ☕ Your café order is arriving! Enjoy your visit at {{ restaurant_name }}!
     </div>
 
     <div class="game-tabs">
@@ -742,13 +746,13 @@
         <button type="button" class="g-tab" data-tab="charades" onclick="switchGameTab('charades', this)">🎭 Charades</button>
     </div>
 
-    <!-- GAME 1: SOLO TIC-TAC-TOE VS CHEF BOT -->
+    <!-- GAME 1: SOLO TIC-TAC-TOE VS BARISTA BOT -->
     <div id="game-ttt" class="game-pane">
         <div class="mg-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.9rem;">
                 <span id="tttStatus" style="font-weight:800;">Your turn (❌)</span>
-                <span style="background:#0f172a; color:#38bdf8; border:1px solid #334155; padding:4px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">
-                    vs Chef Bot 🤖
+                <span style="background:#140e0b; color:#fbbf24; border:1px solid #4f392c; padding:4px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">
+                    vs Barista Bot ☕
                 </span>
             </div>
             <div class="ttt-board" id="tttBoard"></div>
@@ -766,7 +770,7 @@
                 <button type="button" class="era-pill" data-era="GENZ" onclick="setTriviaEra('GENZ', this)">⚡ Gen Z Pop</button>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span id="triviaEraTag" style="font-size:0.78rem; color:#38bdf8; font-weight:800; text-transform:uppercase;">ALL ERAS</span>
+                <span id="triviaEraTag" style="font-size:0.78rem; color:#fbbf24; font-weight:800; text-transform:uppercase;">ALL ERAS</span>
                 <span style="font-size:0.82rem; color:#34d399; font-weight:800;">Score: <span id="triviaScoreDisplay">0</span></span>
             </div>
             <div id="triviaQuestionText" style="font-size:1.08rem; font-weight:800; margin:6px 0 10px; line-height:1.4;"></div>
@@ -782,42 +786,42 @@
     <div id="game-charades" class="game-pane" style="display:none;">
         <div class="mg-card">
             <div style="display:flex; gap:6px; margin-bottom:8px;">
-                <select id="charadesCategory" onchange="nextCharadesCard(true)" style="flex:1; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:9px; padding:9px; font-weight:700;">
-                    <option value="FOOD">🍛 Indian Street Food & Dishes</option>
-                    <option value="MOVIES">🎬 Classic Bollywood Dialogues & Films</option>
-                    <option value="PLACES">🕌 Famous Landmarks & Festivals</option>
+                <select id="charadesCategory" onchange="nextCharadesCard(true)" style="flex:1; background:#140e0b; color:#fff; border:1px solid #4f392c; border-radius:9px; padding:9px; font-weight:700;">
+                    <option value="FOOD">☕ Café Drinks &amp; Bakery</option>
+                    <option value="MOVIES">🎬 Classic Bollywood Dialogues &amp; Films</option>
+                    <option value="PLACES">🕌 Famous Landmarks &amp; Festivals</option>
                 </select>
-                <span style="background:#0f172a; border:1px solid #475569; padding:8px 12px; border-radius:9px; font-weight:800; color:#34d399;">
+                <span style="background:#140e0b; border:1px solid #4f392c; padding:8px 12px; border-radius:9px; font-weight:800; color:#34d399;">
                     Score: <span id="charadesScore">0</span>
                 </span>
             </div>
-            <p style="font-size:0.84rem; color:#cbd5e1; margin:4px 0;">Hold phone on forehead or act it out — zero typing needed!</p>
+            <p style="font-size:0.84rem; color:#d6c7b8; margin:4px 0;">Hold phone on forehead or act it out — zero typing needed!</p>
             <div class="charades-card">
-                <div style="font-size:0.75rem; color:#c7d2fe; letter-spacing:1px; text-transform:uppercase;">ACT / CLUE THIS OUT</div>
-                <div class="charades-word" id="charadesWord">Pani Puri (Golgappa)</div>
-                <div style="font-size:0.82rem; color:#a5b4fc;">Tap "Got It!" when guessed right</div>
+                <div style="font-size:0.75rem; color:#fde68a; letter-spacing:1px; text-transform:uppercase;">ACT / CLUE THIS OUT</div>
+                <div class="charades-word" id="charadesWord">Iced Spanish Latte</div>
+                <div style="font-size:0.82rem; color:#fed7aa;">Tap "Got It!" when guessed right</div>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <button type="button" class="mg-btn-green" onclick="scoreCharades(true)">✅ Got It! (+1)</button>
-                <button type="button" class="mg-btn" style="background:#475569;" onclick="scoreCharades(false)">⏭ Pass Word</button>
+                <button type="button" class="mg-btn" style="background:#4f392c;" onclick="scoreCharades(false)">⏭ Pass Word</button>
             </div>
         </div>
     </div>
 </dialog>
 
 <dialog id="wifiModal" class="modal">
-    <h3>Free Guest Wi-Fi</h3>
+    <h3>Free Café Wi-Fi</h3>
     <p>Network: <strong>{{ table.wifi_ssid }}</strong></p>
     <p>Password: <code>{{ table.wifi_password }}</code></p>
     <button type="button" class="btn-primary" onclick="this.closest('dialog').close()">Close</button>
 </dialog>
 
 <dialog id="waiterModal" class="modal">
-    <h3>Quick Table Assistance</h3>
+    <h3>Quick Café Assistance</h3>
     <div class="quick-grid">
         <button type="button" onclick="sendAlert('{{ table.slug }}', 'WATER')">💧 Water Refill</button>
         <button type="button" onclick="sendAlert('{{ table.slug }}', 'NAPKINS')">🧻 Napkins</button>
-        <button type="button" onclick="sendAlert('{{ table.slug }}', 'WAITER')">🙋 Call Waiter</button>
+        <button type="button" onclick="sendAlert('{{ table.slug }}', 'WAITER')">🙋 Call Barista</button>
         <button type="button" onclick="sendAlert('{{ table.slug }}', 'BILL')">🧾 Request Bill</button>
     </div>
     <button type="button" class="btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
@@ -843,6 +847,7 @@ const BRAND_NAME = "{{ brand_name|escapejs }}";
 const TABLE_NUM = "{{ table.number }}".trim();
 const TABLE_SLUG = "{{ table.slug }}".trim().toLowerCase();
 const SETTLED_LOCK_KEY = `bill_settled_locked_${RESTRO_SLUG}_t${TABLE_NUM}`;
+const DEFAULT_CAFE_PREP_MINS = 8;
 let hasActiveTableOrders = {% if active_orders %}true{% else %}false{% endif %};
 let serverSessionEnded = Boolean(window.SERVER_SESSION_ENDED);
 
@@ -900,7 +905,7 @@ window.addComboFromButton = function (btn) {
         return;
     }
     if (!Array.isArray(comboItems) || comboItems.length === 0) {
-        alert("This combo has no dishes configured.");
+        alert("This combo has no items configured.");
         return;
     }
     if (typeof window.addToCart !== "function") {
@@ -910,7 +915,7 @@ window.addComboFromButton = function (btn) {
 
     const numericComboId = parseInt(btn.dataset.comboId, 10) || 0;
     const numericComboPrice = parseFloat(btn.dataset.comboPrice) || 0;
-    const comboLabel = btn.dataset.comboTitle || "Chef Combo";
+    const comboLabel = btn.dataset.comboTitle || "Café Combo";
 
     if (numericComboId > 0) {
         window.addToCart(
@@ -981,41 +986,35 @@ window.filterMenu = function (category, btn) {
 
 (function initPlatterShowcase() {
     const categoryImages = {
-        STARTERS: "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80",
-        MAINS: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80",
-        BREADS: "https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=400&q=80",
-        BEVERAGES: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80",
-        DRINKS: "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80",
-        DESSERTS: "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80"
+        ESPRESSO: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=400&q=80",
+        COLD_BREW: "https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=400&q=80",
+        TEA_MATCHA: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=400&q=80",
+        BAKERY: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=400&q=80",
+        PASTRIES: "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80",
+        COMBOS: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=400&q=80"
     };
 
-    function getMatchingDishImage(name, category, customUrl) {
+    function getMatchingCafeImage(name, category, customUrl) {
         if (customUrl && customUrl.trim() !== "") return customUrl.trim();
         const n = (name || "").toLowerCase();
-        if (n.includes("biryani") || n.includes("pulao") || n.includes("rice"))
-            return "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("naan") || n.includes("roti") || n.includes("paratha") || n.includes("kulcha") || n.includes("chapati") || n.includes("bread"))
-            return "https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("butter chicken") || n.includes("chicken") || n.includes("mutton") || n.includes("curry") || n.includes("masala"))
-            return "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("tikka") || n.includes("kebab") || n.includes("tandoor") || n.includes("paneer"))
-            return "https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("lassi") || n.includes("mango") || n.includes("shake") || n.includes("juice") || n.includes("coffee") || n.includes("tea") || n.includes("chai"))
-            return "https://images.unsplash.com/photo-1546173159-315724a31696?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("pizza"))
-            return "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("burger"))
-            return "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=400&q=80";
-        if (n.includes("sweet") || n.includes("mitha") || n.includes("mittha") || n.includes("jamun") || n.includes("jalebi") || n.includes("cake") || n.includes("ice") || n.includes("dessert"))
-            return "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80";
-        return categoryImages[category] || categoryImages.MAINS;
+        if (n.includes("cold brew") || n.includes("iced") || n.includes("frappe"))
+            return categoryImages.COLD_BREW;
+        if (n.includes("matcha") || n.includes("chai") || n.includes("tea"))
+            return categoryImages.TEA_MATCHA;
+        if (n.includes("croissant") || n.includes("sourdough") || n.includes("bagel") || n.includes("brioche"))
+            return categoryImages.BAKERY;
+        if (n.includes("cake") || n.includes("tiramisu") || n.includes("tart") || n.includes("pastry"))
+            return categoryImages.PASTRIES;
+        if (n.includes("espresso") || n.includes("latte") || n.includes("cortado") || n.includes("cappuccino") || n.includes("coffee"))
+            return categoryImages.ESPRESSO;
+        return categoryImages[category] || categoryImages.ESPRESSO;
     }
 
     const themes = [
-        { bg: "radial-gradient(circle at 65% 40%, #d97706 0%, #78350f 55%, #1c1917 100%)", word: "FLAVOUR" },
-        { bg: "radial-gradient(circle at 65% 40%, #dc2626 0%, #7f1d1d 55%, #18181b 100%)", word: "SPICE" },
-        { bg: "radial-gradient(circle at 65% 40%, #059669 0%, #064e3b 55%, #0f172a 100%)", word: "FRESH" },
-        { bg: "radial-gradient(circle at 65% 40%, #b45309 0%, #451a03 55%, #1c1917 100%)", word: "ROYAL" },
+        { bg: "radial-gradient(circle at 65% 40%, #d97706 0%, #78350f 55%, #1c1410 100%)", word: "ESPRESSO" },
+        { bg: "radial-gradient(circle at 65% 40%, #0284c7 0%, #0c4a6e 55%, #0f172a 100%)", word: "COLD BREW" },
+        { bg: "radial-gradient(circle at 65% 40%, #059669 0%, #064e3b 55%, #0f172a 100%)", word: "MATCHA" },
+        { bg: "radial-gradient(circle at 65% 40%, #b45309 0%, #451a03 55%, #1c1410 100%)", word: "BAKERY" },
         { bg: "radial-gradient(circle at 65% 40%, #9333ea 0%, #3b0764 55%, #09090b 100%)", word: "CRAFT" }
     ];
 
@@ -1026,17 +1025,17 @@ window.filterMenu = function (category, btn) {
             name: "{{ item.name|escapejs }}",
             category: "{{ item.category|escapejs }}",
             price: {{ item.price }},
-            desc: "{{ item.description|default:'Prepared fresh on order with signature house spices.'|escapejs }}",
-            img: getMatchingDishImage("{{ item.name|escapejs }}", "{{ item.category|escapejs }}", "{{ item.image_url|default:''|escapejs }}")
+            desc: "{{ item.description|default:'Freshly pulled and crafted to order at our espresso bar.'|escapejs }}",
+            img: getMatchingCafeImage("{{ item.name|escapejs }}", "{{ item.category|escapejs }}", "{{ item.image_url|default:''|escapejs }}")
         }{% if not forloop.last %},{% endif %}
         {% endfor %}
     ];
 
     if (featuredDishes.length === 0) {
         featuredDishes = [
-            { id: 0, name: "Chef's Signature Platter", category: "SPECIAL", price: 320, desc: "House specialty freshly prepared to order.", img: categoryImages.STARTERS },
-            { id: 0, name: "Royal Dum Biryani", category: "MAINS", price: 290, desc: "Fragrant saffron basmati slow-cooked with spices.", img: categoryImages.MAINS },
-            { id: 0, name: "Sweet Mithai Delight", category: "DESSERTS", price: 180, desc: "Traditional handcrafted dessert served warm.", img: categoryImages.DESSERTS }
+            { id: 0, name: "Signature Oat Cortado", category: "ESPRESSO", price: 190, desc: "Double ristretto with silky steamed oat milk.", img: categoryImages.ESPRESSO },
+            { id: 0, name: "Slow Cold Brew", category: "COLD_BREW", price: 210, desc: "18-hour steeped single-origin cold coffee.", img: categoryImages.COLD_BREW },
+            { id: 0, name: "Butter Croissant", category: "BAKERY", price: 160, desc: "Flaky, golden laminated pastry baked fresh.", img: categoryImages.BAKERY }
         ];
     }
 
@@ -1048,7 +1047,7 @@ window.filterMenu = function (category, btn) {
     featuredDishes.forEach((dish, idx) => {
         const node = document.createElement("div");
         node.className = "orbit-dish";
-        node.innerHTML = `<img src="${dish.img}" alt="${dish.name}" onerror="this.src='${categoryImages.MAINS}'">`;
+        node.innerHTML = `<img src="${dish.img}" alt="${dish.name}" onerror="this.src='${categoryImages.ESPRESSO}'">`;
         node.onclick = () => { activeIdx = idx; renderOrbit(); };
         orbitEl.appendChild(node);
 
@@ -1082,7 +1081,7 @@ window.filterMenu = function (category, btn) {
         const theme = themes[activeIdx % themes.length];
         showcaseEl.style.background = theme.bg;
         document.getElementById("heroBgWord").textContent = current.category || theme.word;
-        document.getElementById("heroCategory").textContent = `${current.category} • CHEF'S PICK`;
+        document.getElementById("heroCategory").textContent = `${current.category} • BARISTA'S PICK`;
         document.getElementById("heroTitle").textContent = current.name;
         document.getElementById("heroDesc").textContent = current.desc;
         document.getElementById("heroPrice").textContent = `₹${Number(current.price).toFixed(2)}`;
@@ -1141,7 +1140,7 @@ function toggleLoungeLang() {
             ? `🎮 ${BRAND_NAME} गेम्स • टेबल ${TABLE_NUM}`
             : `🎮 ${BRAND_NAME} Play Hub • Table ${TABLE_NUM}`;
     document.getElementById("loungeOrderLabel").textContent =
-        loungeLang === "HI" ? "🍽️ किचन ऑर्डर स्टेटस" : "🍽️ Kitchen Status";
+        loungeLang === "HI" ? "☕ बरिस्ता ऑर्डर स्टेटस" : "☕ Barista Status";
     renderTriviaQuestion();
 }
 
@@ -1195,7 +1194,7 @@ function handleTTTWinState() {
     } else if (res === "X") {
         statusEl.textContent = "🎉 You (❌) Win!";
     } else {
-        statusEl.textContent = "🤖 Chef Bot (⭕) Wins!";
+        statusEl.textContent = "☕ Barista Bot (⭕) Wins!";
     }
     return true;
 }
@@ -1206,7 +1205,7 @@ function playTTTMove(idx) {
     renderTTT();
     if (handleTTTWinState()) return;
     tttTurn = "O";
-    document.getElementById("tttStatus").textContent = "Chef Bot thinking...";
+    document.getElementById("tttStatus").textContent = "Barista Bot thinking...";
     setTimeout(() => {
         const empty = tttCells.map((v, i) => v === "" ? i : null).filter(v => v !== null);
         if (empty.length) {
@@ -1232,9 +1231,9 @@ const triviaQuestions = [
     {
         era: "70S",
         eraLabel: "📻 1970s/80s Retro Classics",
-        qEN: "In the 1975 classic 'Sholay', what was the name of Basanti's beloved horse?",
-        qHI: "1975 की फिल्म 'शोले' में बसंती की घोड़ी का नाम क्या था?",
-        opts: ["Dhanno", "Chetak", "Badal", "Toofan"],
+        qEN: "Which coffee drink uses a 1:1 ratio of espresso and warm milk, traditionally served in a small glass?",
+        qHI: "एस्प्रेसो और गर्म दूध के 1:1 अनुपात से कौन सी कॉफ़ी बनती है?",
+        opts: ["Cortado", "Americano", "Affogato", "Ristretto"],
         ans: 0
     },
     {
@@ -1263,18 +1262,18 @@ const triviaQuestions = [
     },
     {
         era: "GENZ",
-        eraLabel: "⚡ Gen Z Pop Culture & Slang",
+        eraLabel: "⚡ Gen Z Pop Culture & Café Slang",
         qEN: "In Gen Z slang, what does 'Let them cook' mean?",
         qHI: "Gen Z भाषा में 'Let them cook' का क्या मतलब होता है?",
-        opts: ["Order extra food", "Let them do their thing brilliantly", "Leave the kitchen", "Cancel the plan"],
+        opts: ["Order extra drinks", "Let them do their thing brilliantly", "Close the café", "Cancel the plan"],
         ans: 1
     },
     {
         era: "GENZ",
-        eraLabel: "⚡ Gen Z Pop Culture & Slang",
-        qEN: "Which spice gives royal Hyderabadi biryani its golden color and aroma?",
-        qHI: "शाही बिरयानी को सुनहरा रंग और खुशबू कौन सा मसाला देता है?",
-        opts: ["Saffron (Kesar)", "Cardamom (Elaichi)", "Cumin (Jeera)", "Clove (Laung)"],
+        eraLabel: "⚡ Gen Z Pop Culture & Café Slang",
+        qEN: "Which Japanese green tea powder is whisked into lattes for an earthy umami kick?",
+        qHI: "लैटे में मिलाकर पीने वाली जापानी हरी चाय कौन सी है?",
+        opts: ["Matcha", "Hibiscus", "Chamomile", "Rooibos"],
         ans: 0
     }
 ];
@@ -1341,12 +1340,12 @@ function nextTriviaQuestion() {
 
 const charadesBank = {
     FOOD: [
-        "Pani Puri (Golgappa)",
-        "Sizzling Paneer Tikka",
+        "Iced Spanish Latte",
+        "Almond Croissant",
         "South Indian Filter Coffee",
-        "Hot Jalebi with Rabri",
-        "Butter Naan & Dal Makhani",
-        "Mumbai Vada Pav"
+        "Matcha Cloud Latte",
+        "Affogato with Gelato",
+        "Cinnamon Roll"
     ],
     MOVIES: [
         "Mogambo Khush Hua!",
@@ -1390,11 +1389,11 @@ function tickCustomerCountdowns() {
     document.querySelectorAll(".cust-countdown[data-start]").forEach(el => {
         const parsedStart = new Date(el.dataset.start).getTime();
         const start = Number.isFinite(parsedStart) ? Math.min(parsedStart, Date.now()) : Date.now();
-        const totalMs = (parseInt(el.dataset.mins, 10) || 15) * 60000;
+        const totalMs = (parseInt(el.dataset.mins, 10) || DEFAULT_CAFE_PREP_MINS) * 60000;
         const leftMs = Math.max(0, (start + totalMs) - Date.now());
         const mins = Math.floor(leftMs / 60000);
         const secs = Math.floor((leftMs % 60000) / 1000).toString().padStart(2, "0");
-        el.textContent = leftMs > 0 ? `⏱ Estimated time remaining: ${mins}m ${secs}s` : `🍽️ Finishing up now!`;
+        el.textContent = leftMs > 0 ? `⏱ Estimated time remaining: ${mins}m ${secs}s` : `☕ Finishing up now!`;
     });
 }
 setInterval(tickCustomerCountdowns, 1000);
@@ -1406,13 +1405,13 @@ function applyOrderStatusInstant(data) {
 
     const statusEl = orderRow.querySelector(".order-status-text");
     const timerSlot = orderRow.querySelector(".cust-timer-slot");
-    const mins = data.estimated_mins || 15;
+    const mins = data.estimated_mins || DEFAULT_CAFE_PREP_MINS;
     const startIso = data.prep_started_at || new Date().toISOString();
 
     if (data.status === "PREPARING") {
-        if (statusEl) statusEl.textContent = `🔥 Chef is cooking (${mins} mins)`;
+        if (statusEl) statusEl.textContent = `☕ Barista is preparing (${mins} mins)`;
         if (timerSlot) {
-            timerSlot.innerHTML = `<small class="cust-countdown" data-start="${startIso}" data-mins="${mins}" style="color:#ea580c; font-weight:700;">⏱ Estimated time remaining: ${mins}m 00s</small>`;
+            timerSlot.innerHTML = `<small class="cust-countdown" data-start="${startIso}" data-mins="${mins}" style="color:#c26d1f; font-weight:700;">⏱ Estimated time remaining: ${mins}m 00s</small>`;
         }
         const stepPrep = document.getElementById("stepPreparing");
         const etaBadge = document.getElementById("loungeEtaBadge");

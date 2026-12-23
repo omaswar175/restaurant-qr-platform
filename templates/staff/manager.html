@@ -21,14 +21,17 @@
         flex-wrap: wrap;
         gap: 14px;
         margin-bottom: 22px;
+        border-bottom: 1px solid #3d2c22;
+        padding-bottom: 14px;
     }
     .dash-header h1 {
         margin: 0;
         font-size: clamp(1.35rem, 2.1vw, 2rem);
+        color: #faf5ef;
     }
     .dash-header .sub {
         margin: 4px 0 0;
-        color: #94a3b8;
+        color: #b8a799;
         font-size: 0.92rem;
     }
     .header-nav-btns {
@@ -46,14 +49,14 @@
         font-weight: 800;
         font-size: 0.9rem;
         text-decoration: none;
-        border: 1px solid #475569;
-        background: #1e293b;
-        color: #f8fafc;
+        border: 1px solid #523b2d;
+        background: #281d17;
+        color: #faf5ef;
         cursor: pointer;
         white-space: nowrap;
     }
     .nav-pill-btn:hover {
-        background: #334155;
+        background: #36261d;
     }
 
     .kpi-grid {
@@ -69,14 +72,14 @@
         .kpi-grid { grid-template-columns: 1fr; }
     }
     .kpi-card {
-        background: #0f172a;
-        border: 1px solid #334155;
+        background: #140e0b;
+        border: 1px solid #3d2c22;
         border-radius: 12px;
         padding: 14px 16px;
     }
     .kpi-label {
         font-size: 0.8rem;
-        color: #94a3b8;
+        color: #b8a799;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.4px;
@@ -85,7 +88,8 @@
         font-size: clamp(1.15rem, 1.5vw, 1.45rem);
         font-weight: 900;
         margin-top: 4px;
-        color: #f8fafc;
+        color: #faf5ef;
+        font-variant-numeric: tabular-nums;
     }
 
     .mgr-grid {
@@ -100,15 +104,15 @@
     }
 
     .mgr-card {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: #1d1511;
+        border: 1px solid #3d2c22;
         border-radius: 14px;
         padding: clamp(16px, 1.8vw, 24px);
     }
     .mgr-card h2 {
         margin-top: 0;
         font-size: clamp(1.05rem, 1.3vw, 1.25rem);
-        color: #f8fafc;
+        color: #faf5ef;
     }
 
     .bills-grid {
@@ -117,8 +121,8 @@
         gap: 16px;
     }
     .table-bill-card {
-        background: #0f172a;
-        border: 1px solid #334155;
+        background: #140e0b;
+        border: 1px solid #3d2c22;
         border-radius: 12px;
         padding: 16px;
         display: flex;
@@ -136,7 +140,7 @@
     }
     .extra-charge-box {
         margin-top: 6px;
-        background: #451a03;
+        background: #3b1908;
         border: 1px solid #d97706;
         border-radius: 8px;
         padding: 8px 10px;
@@ -156,17 +160,17 @@
         width: 100%;
         padding: 10px 12px;
         border-radius: 8px;
-        border: 1px solid #475569;
-        background: #0f172a;
-        color: #f8fafc;
+        border: 1px solid #4f392c;
+        background: #120d0a;
+        color: #faf5ef;
         box-sizing: border-box;
         margin-top: 4px;
         margin-bottom: 8px;
         font-size: 0.92rem;
     }
     .btn-primary {
-        background: #10b981;
-        color: #052e16;
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #1c110a;
         font-weight: 800;
         border: none;
         padding: 11px 18px;
@@ -174,6 +178,14 @@
         cursor: pointer;
         width: 100%;
         font-size: 0.95rem;
+    }
+    .btn-approve-open {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .btn-approve-lock {
+        background: #10b981;
+        color: #052e16;
     }
     .btn-danger {
         background: #ef4444;
@@ -187,7 +199,7 @@
     }
     .btn-expire {
         background: #f59e0b;
-        color: #111827;
+        color: #1c110a;
         border: none;
         padding: 6px 11px;
         border-radius: 6px;
@@ -218,8 +230,8 @@
         align-items: center;
         flex-wrap: wrap;
         gap: 10px;
-        background: #0f172a;
-        border: 1px solid #334155;
+        background: #140e0b;
+        border: 1px solid #3d2c22;
         border-radius: 10px;
         padding: 10px 14px;
     }
@@ -235,8 +247,8 @@
         margin-top: 16px;
     }
     .qr-box {
-        background: #0f172a;
-        border: 1px solid #334155;
+        background: #140e0b;
+        border: 1px solid #3d2c22;
         border-radius: 12px;
         padding: 14px;
         text-align: center;
@@ -262,19 +274,19 @@
     }
     .menu-table th, .menu-table td {
         padding: 12px 10px;
-        border-bottom: 1px solid #334155;
+        border-bottom: 1px solid #3d2c22;
         text-align: left;
         vertical-align: top;
     }
     .menu-table th {
-        color: #94a3b8;
+        color: #b8a799;
         font-size: 0.82rem;
         text-transform: uppercase;
         letter-spacing: 0.4px;
     }
 
     .toast {
-        background: #065f46;
+        background: #064e3b;
         color: #ecfdf5;
         border: 1px solid #10b981;
         padding: 12px 16px;
@@ -289,8 +301,8 @@
 <div class="dashboard-shell" data-restro-slug="{{ restro_slug }}">
     <header class="dash-header">
         <div>
-            <h1>{{ restaurant_name }} — Manager Admin</h1>
-            <p class="sub">Billing, Adjustments & GST ({{ gst_percent }}%) • Tables, Promos, Loyalty & Analytics</p>
+            <h1>☕ {{ restaurant_name }} — Café Manager Admin</h1>
+            <p class="sub">Billing, Adjustments &amp; GST ({{ gst_percent }}%) • Café Tables, Promos, Loyalty &amp; Analytics</p>
         </div>
         <div class="header-nav-btns">
             <a href="{% url 'qr_print_sheet' restro_slug %}" class="nav-pill-btn" style="background:#10b981; color:#052e16; border-color:#10b981;">🖨️ Print All QRs</a>
@@ -312,8 +324,8 @@
     <div class="mgr-card" id="liveBillsMonitor" style="margin-bottom: 28px; border-color:#f59e0b;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <div>
-                <h2 style="margin:0;">🧾 Live Table Bills, Manual Adjustments & GST ({{ table_bills|length }} Active)</h2>
-                <small style="color:#94a3b8;">Adjust bill subtotal manually if needed (GST {{ gst_percent }}% auto-calculates), click <strong>Open & Approve Bill</strong>, then verify payment receipt.</small>
+                <h2 style="margin:0;">🧾 Live Table Bills, Manual Adjustments &amp; GST ({{ table_bills|length }} Active)</h2>
+                <small style="color:#b8a799;">Adjust bill subtotal manually if needed (GST {{ gst_percent }}% auto-calculates), click <strong>Open &amp; Approve Bill</strong>, then verify payment receipt.</small>
             </div>
         </div>
 
@@ -322,8 +334,8 @@
             {% for tb in table_bills %}
             <div class="table-bill-card {% if tb.payment_pending %}payment-pending{% elif not tb.all_approved %}needs-review{% endif %}">
                 <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:10px;">
-                        <strong style="font-size:1.1rem; color:#f8fafc;">Table {{ tb.table.number }}</strong>
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #3d2c22; padding-bottom:8px; margin-bottom:10px;">
+                        <strong style="font-size:1.1rem; color:#faf5ef;">Table {{ tb.table.number }}</strong>
                         {% if tb.payment_pending %}
                             <span style="background:#065f46; color:#6ee7b7; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:800;">💰 Payment Pending ({{ tb.payment_method }})</span>
                         {% elif tb.all_approved %}
@@ -334,8 +346,8 @@
                     </div>
 
                     {% for ord in tb.orders %}
-                    <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed #334155;">
-                        <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-bottom:6px;">
+                    <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed #3d2c22;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#b8a799; margin-bottom:6px;">
                             <span>Order #{{ ord.token_number }} • {{ ord.get_status_display }}</span>
                             <span>₹{{ ord.total_amount }}{% if ord.discount_amount > 0 %} <small style="color:#34d399;">(-₹{{ ord.discount_amount }})</small>{% endif %}</span>
                         </div>
@@ -343,7 +355,7 @@
                         {% for it in ord.items.all %}
                         <div style="margin-bottom:8px; font-size:0.9rem;">
                             <div style="display:flex; justify-content:space-between; align-items:baseline;">
-                                <span><strong>{{ it.quantity }}× {{ it.menu_item.name }}</strong> {% if it.is_upsell %}<small style="color:#fbbf24;">[Upsell]</small>{% endif %} <small style="color:#94a3b8;">({{ it.spice_level }})</small></span>
+                                <span><strong>{{ it.quantity }}× {{ it.menu_item.name }}</strong> {% if it.is_upsell %}<small style="color:#fbbf24;">[Pairing]</small>{% endif %} <small style="color:#b8a799;">({{ it.spice_level }})</small></span>
                                 <span style="font-weight:700;">₹{{ it.subtotal }}</span>
                             </div>
 
@@ -356,7 +368,7 @@
                             {% if it.notes %}
                             <div class="extra-charge-box">
                                 <div style="font-size:0.82rem; color:#fde68a; font-weight:700; margin-bottom:5px;">
-                                    📝 Extra Request: “{{ it.notes }}”
+                                    📝 Barista Note: “{{ it.notes }}”
                                 </div>
                                 <form method="POST" class="js-ajax-form" style="display:flex; align-items:center; gap:6px; margin:0;">
                                     {% csrf_token %}
@@ -364,8 +376,8 @@
                                     <input type="hidden" name="order_item_id" value="{{ it.id }}">
                                     <span style="font-size:0.78rem; color:#fed7aa; font-weight:700;">Add ₹/unit:</span>
                                     <input type="number" step="0.01" min="0" name="extra_charge" value="{{ it.extra_charge }}"
-                                           style="width:82px; padding:5px 7px; border-radius:6px; border:1px solid #f59e0b; background:#0f172a; color:#fff; font-weight:700; font-size:0.85rem;">
-                                    <button type="submit" style="background:#f59e0b; color:#111; border:none; padding:5px 10px; border-radius:6px; font-weight:800; font-size:0.78rem; cursor:pointer;">
+                                           style="width:82px; padding:5px 7px; border-radius:6px; border:1px solid #f59e0b; background:#120d0a; color:#fff; font-weight:700; font-size:0.85rem;">
+                                    <button type="submit" style="background:#f59e0b; color:#1c110a; border:none; padding:5px 10px; border-radius:6px; font-weight:800; font-size:0.78rem; cursor:pointer;">
                                         Set Price
                                     </button>
                                 </form>
@@ -377,17 +389,17 @@
                     {% endfor %}
 
                     {% if not tb.payment_pending %}
-                    <form method="POST" class="js-ajax-form" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; margin-top:8px;">
+                    <form method="POST" class="js-ajax-form" style="background:#241914; border:1px solid #3d2c22; border-radius:8px; padding:8px 10px; margin-top:8px;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="manual_bill_override">
                         <input type="hidden" name="table_id" value="{{ tb.table.id }}">
-                        <div style="font-size:0.78rem; color:#94a3b8; font-weight:700; margin-bottom:4px;">
+                        <div style="font-size:0.78rem; color:#b8a799; font-weight:700; margin-bottom:4px;">
                             ✏️ Manual Bill Subtotal (Discount / Adjustment before GST):
                         </div>
                         <div style="display:flex; gap:6px; align-items:center;">
-                            <span style="color:#cbd5e1; font-weight:700;">₹</span>
+                            <span style="color:#e7dacb; font-weight:700;">₹</span>
                             <input type="number" step="0.01" min="0" name="custom_subtotal" value="{{ tb.subtotal }}"
-                                   style="width:105px; padding:5px 8px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff; font-weight:700; font-size:0.85rem;">
+                                   style="width:105px; padding:5px 8px; border-radius:6px; border:1px solid #4f392c; background:#120d0a; color:#fff; font-weight:700; font-size:0.85rem;">
                             <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:6px 10px; border-radius:6px; font-weight:800; font-size:0.78rem; cursor:pointer;">
                                 Update Bill
                             </button>
@@ -397,43 +409,43 @@
                 </div>
 
                 <div>
-                    <div style="font-size:0.84rem; color:#94a3b8; display:flex; justify-content:space-between; margin-bottom:3px;">
+                    <div style="font-size:0.84rem; color:#b8a799; display:flex; justify-content:space-between; margin-bottom:3px;">
                         <span>Subtotal:</span>
                         <span>₹{{ tb.subtotal }}</span>
                     </div>
                     {% if gst_percent > 0 %}
-                    <div style="font-size:0.84rem; color:#94a3b8; display:flex; justify-content:space-between; margin-bottom:3px;">
+                    <div style="font-size:0.84rem; color:#b8a799; display:flex; justify-content:space-between; margin-bottom:3px;">
                         <span>GST ({{ gst_percent }}%):</span>
                         <span>₹{{ tb.gst_amount }}</span>
                     </div>
                     {% endif %}
                     {% if tb.tip_total > 0 %}
                     <div style="font-size:0.84rem; color:#34d399; display:flex; justify-content:space-between; margin-bottom:3px;">
-                        <span>Customer Tip:</span>
+                        <span>Barista Tip:</span>
                         <span>₹{{ tb.tip_total }}</span>
                     </div>
                     {% endif %}
                     {% if tb.split_count > 1 %}
                     <div style="font-size:0.84rem; color:#60a5fa; display:flex; justify-content:space-between; margin-bottom:3px;">
-                        <span>Split ({{ tb.split_count }} people):</span>
-                        <span>₹{{ tb.per_person }} / person</span>
+                        <span>Split ({{ tb.split_count }} guests):</span>
+                        <span>₹{{ tb.per_person }} / guest</span>
                     </div>
                     {% endif %}
-                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24; border-top:1px solid #334155; padding-top:6px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:1.05rem; font-weight:900; margin-bottom:10px; color:#fbbf24; border-top:1px solid #3d2c22; padding-top:6px;">
                         <span>Final Total (incl. GST):</span>
                         <span>₹{{ tb.grand_total }}</span>
                     </div>
 
                     {% if tb.payment_pending %}
                     <div style="background:#064e3b; border:1px solid #10b981; color:#a7f3d0; padding:8px 10px; border-radius:8px; font-size:0.84rem; font-weight:700; margin-bottom:8px;">
-                        💳 Customer submitted <strong>{{ tb.payment_method }}</strong> payment of <strong>₹{{ tb.grand_total }}</strong>{% if tb.split_count > 1 %} ({{ tb.split_count }} × ₹{{ tb.per_person }}){% endif %}. Verify receipt before closing table.
+                        💳 Guest submitted <strong>{{ tb.payment_method }}</strong> payment of <strong>₹{{ tb.grand_total }}</strong>{% if tb.split_count > 1 %} ({{ tb.split_count }} × ₹{{ tb.per_person }}){% endif %}. Verify receipt before closing table.
                     </div>
                     <form method="POST" class="js-ajax-form" style="margin:0;">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="confirm_table_payment">
                         <input type="hidden" name="table_id" value="{{ tb.table.id }}">
-                        <button type="submit" class="btn-primary" style="background:#10b981; color:#052e16;">
-                            💰 Confirm {{ tb.payment_method }} Received & Close Table (₹{{ tb.grand_total }})
+                        <button type="submit" class="btn-primary btn-approve-lock">
+                            💰 Confirm {{ tb.payment_method }} Received &amp; Close Table (₹{{ tb.grand_total }})
                         </button>
                     </form>
                     {% else %}
@@ -441,11 +453,11 @@
                         {% csrf_token %}
                         <input type="hidden" name="action" value="approve_table_bill">
                         <input type="hidden" name="table_id" value="{{ tb.table.id }}">
-                        <button type="submit" class="btn-primary" style="background:{% if tb.all_approved %}#3b82f6; color:#fff{% else %}#10b981; color:#052e16{% endif %};">
+                        <button type="submit" class="btn-primary {% if tb.all_approved %}btn-approve-open{% else %}btn-approve-lock{% endif %}">
                             {% if tb.all_approved %}
-                                🔄 Re-Sync & Keep Bill Open (₹{{ tb.grand_total }})
+                                🔄 Re-Sync &amp; Keep Bill Open (₹{{ tb.grand_total }})
                             {% else %}
-                                ✅ Open & Approve Bill for Payment (₹{{ tb.grand_total }})
+                                ✅ Open &amp; Approve Bill for Payment (₹{{ tb.grand_total }})
                             {% endif %}
                         </button>
                     </form>
@@ -455,34 +467,34 @@
             {% endfor %}
         </div>
         {% else %}
-        <p style="color:#64748b; margin:0; font-size:0.9rem;">No active table bills right now.</p>
+        <p style="color:#b8a799; margin:0; font-size:0.9rem;">No active café table bills right now.</p>
         {% endif %}
     </div>
 
     <!-- SALES SUMMARY & REVENUE INSIGHTS -->
     <div class="mgr-card" id="liveOpsMonitor" style="margin-bottom: 28px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <h2 style="margin:0;">📑 Sales Summary & Revenue Insights</h2>
+            <h2 style="margin:0;">📑 Sales Summary &amp; Revenue Insights</h2>
             <span id="mgrSyncBadge" style="background:#064e3b; color:#6ee7b7; border:1px solid #10b981; padding:4px 12px; border-radius:999px; font-size:0.82rem; font-weight:800;">● Live Sync</span>
         </div>
 
-        <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div style="background:#140e0b; border:1px solid #3d2c22; border-radius:12px; padding:14px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-                <strong style="color:#f8fafc; font-size:0.98rem;">📈 Owner Monthly Sales & GST Report</strong>
-                <div style="font-size:0.82rem; color:#94a3b8; margin-top:3px;">
+                <strong style="color:#faf5ef; font-size:0.98rem;">📈 Owner Monthly Sales &amp; GST Report</strong>
+                <div style="font-size:0.82rem; color:#b8a799; margin-top:3px;">
                     UPI: <strong style="color:#34d399;">₹{{ upi_total }}</strong> •
                     Card: <strong style="color:#60a5fa;">₹{{ card_total }}</strong> •
                     Cash: <strong style="color:#fbbf24;">₹{{ cash_total }}</strong> •
                     GST ({{ gst_percent }}%): <strong style="color:#f472b6;">₹{{ month_gst_revenue }}</strong> •
                     Tips: <strong style="color:#c084fc;">₹{{ month_tip_revenue }}</strong> •
-                    UPI ID: <code style="color:#e2e8f0;">{{ restaurant_upi_id }}</code>
+                    UPI ID: <code style="color:#faf5ef;">{{ restaurant_upi_id }}</code>
                 </div>
             </div>
             <form method="GET" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0;">
-                <label style="font-size:0.82rem; color:#cbd5e1; font-weight:700;">Month:</label>
+                <label style="font-size:0.82rem; color:#e7dacb; font-weight:700;">Month:</label>
                 <input type="month" name="report_month" value="{{ selected_month }}" class="mgr-input" style="margin:0; width:auto; padding:6px 10px;">
                 <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem; cursor:pointer;">View Report</button>
-                <a href="{% url 'manager_reports' restro_slug %}?report_month={{ selected_month }}" style="background:#6366f1; color:#fff; text-decoration:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem;">📈 Dish &amp; Feedback Report</a>
+                <a href="{% url 'manager_reports' restro_slug %}?report_month={{ selected_month }}" style="background:#6366f1; color:#fff; text-decoration:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem;">📈 Item &amp; Feedback Report</a>
                 <a href="?report_month={{ selected_month }}&export=csv" style="background:#10b981; color:#052e16; text-decoration:none; padding:7px 14px; border-radius:8px; font-weight:800; font-size:0.84rem;">⬇️ Export CSV</a>
             </form>
         </div>
@@ -490,26 +502,26 @@
         <div class="kpi-grid" style="margin-bottom:0;">
             <div class="kpi-card">
                 <div class="kpi-label">📅 Today's Sales</div>
-                <div class="kpi-value" style="color:#10b981;">₹{{ today_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ today_orders_count }} orders)</small></div>
+                <div class="kpi-value" style="color:#10b981;">₹{{ today_revenue }} <small style="font-size:0.78rem; color:#b8a799;">({{ today_orders_count }} orders)</small></div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">🗓️ {{ selected_month }} Settled</div>
-                <div class="kpi-value" style="color:#38bdf8;">₹{{ month_revenue }} <small style="font-size:0.78rem; color:#94a3b8;">({{ month_orders_count }} paid)</small></div>
+                <div class="kpi-value" style="color:#38bdf8;">₹{{ month_revenue }} <small style="font-size:0.78rem; color:#b8a799;">({{ month_orders_count }} paid)</small></div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">🛒 Avg. Order Value</div>
-                <div class="kpi-value" style="color:#fbbf24;">₹{{ avg_order_value }} <small style="font-size:0.78rem; color:#34d399;">(Upsell ₹{{ upsell_revenue }})</small></div>
+                <div class="kpi-value" style="color:#fbbf24;">₹{{ avg_order_value }} <small style="font-size:0.78rem; color:#34d399;">(Pairing ₹{{ upsell_revenue }})</small></div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">⏱️ Avg. Table Turn</div>
-                <div class="kpi-value" style="color:#c084fc;">{% if avg_turn_mins %}{{ avg_turn_mins }} mins{% else %}—{% endif %} <small style="font-size:0.78rem; color:#94a3b8;">• {% if avg_rating %}{{ avg_rating }}★ ({{ feedback_count }}){% else %}No ratings{% endif %}</small></div>
+                <div class="kpi-value" style="color:#c084fc;">{% if avg_turn_mins %}{{ avg_turn_mins }} mins{% else %}—{% endif %} <small style="font-size:0.78rem; color:#b8a799;">• {% if avg_rating %}{{ avg_rating }}★ ({{ feedback_count }}){% else %}No ratings{% endif %}</small></div>
             </div>
         </div>
     </div>
 
     <div class="mgr-grid">
         <div class="mgr-card">
-            <h2>➕ Add New Table (Auto-Generates QR)</h2>
+            <h2>➕ Add New Café Table (Auto-Generates QR)</h2>
             <form method="POST">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_table">
@@ -520,64 +532,64 @@
                     </div>
                     <div>
                         <label>Seat Capacity</label>
-                        <input type="number" name="capacity" class="mgr-input" value="4" min="1" max="20">
+                        <input type="number" name="capacity" class="mgr-input" value="2" min="1" max="20">
                     </div>
                 </div>
                 <div class="form-row">
                     <div>
                         <label>Guest Wi-Fi Name</label>
-                        <input type="text" name="wifi_ssid" class="mgr-input" value="{{ restaurant.slug|title }}_Guest">
+                        <input type="text" name="wifi_ssid" class="mgr-input" value="{{ restaurant.slug|title }}_CafeWiFi">
                     </div>
                     <div>
                         <label>Guest Wi-Fi Password</label>
-                        <input type="text" name="wifi_password" class="mgr-input" value="guest2026">
+                        <input type="text" name="wifi_password" class="mgr-input" value="welcome2026">
                     </div>
                 </div>
-                <button type="submit" class="btn-primary">Create Table & Generate QR</button>
+                <button type="submit" class="btn-primary">Create Table &amp; Generate QR</button>
             </form>
 
-            <hr style="border-color:#334155; margin:20px 0;">
-            <h2 style="margin-bottom:8px;">🔥 Create Combo Promo</h2>
+            <hr style="border-color:#3d2c22; margin:20px 0;">
+            <h2 style="margin-bottom:8px;">🔥 Create Café Combo Promo</h2>
             <form method="POST">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_combo">
                 <div class="form-row">
                     <div>
                         <label>Combo Name</label>
-                        <input type="text" name="combo_title" class="mgr-input" placeholder="Paneer + 2 Butter Naan" required>
+                        <input type="text" name="combo_title" class="mgr-input" placeholder="Cortado + Almond Croissant" required>
                     </div>
                     <div>
                         <label>Combo Price (₹)</label>
-                        <input type="number" step="0.01" name="combo_price" class="mgr-input" placeholder="299" required>
+                        <input type="number" step="0.01" name="combo_price" class="mgr-input" placeholder="249" required>
                     </div>
                 </div>
-                <input type="text" name="combo_desc" class="mgr-input" placeholder="Short promo note (e.g., Save ₹50 on lunch)">
-                <label style="font-size:0.82rem; color:#94a3b8;">Select 2+ Dishes Included in Combo:</label>
+                <input type="text" name="combo_desc" class="mgr-input" placeholder="Short promo note (e.g., Save ₹40 on morning brew)">
+                <label style="font-size:0.82rem; color:#b8a799;">Select 2+ Café Items Included in Combo:</label>
                 <select name="combo_items" multiple class="mgr-select" style="height:92px;">
                     {% for d in menu_items %}
                     <option value="{{ d.id }}">{{ d.name }} (₹{{ d.price }})</option>
                     {% endfor %}
                 </select>
-                <button type="submit" class="btn-primary" style="background:#f59e0b; color:#111827;">Publish Combo Deal</button>
+                <button type="submit" class="btn-primary">Publish Combo Deal</button>
             </form>
 
             {% if promo_combos %}
-            <div style="margin-top:16px; border-top:1px dashed #334155; padding-top:12px;">
-                <div style="font-size:0.82rem; color:#94a3b8; font-weight:700; margin-bottom:8px;">
+            <div style="margin-top:16px; border-top:1px dashed #3d2c22; padding-top:12px;">
+                <div style="font-size:0.82rem; color:#b8a799; font-weight:700; margin-bottom:8px;">
                     Manage Combo Offers ({{ promo_combos|length }}):
                 </div>
                 <div class="combo-manage-list">
                     {% for c in promo_combos %}
                     <div class="combo-manage-row {% if not c.is_active %}expired{% endif %}">
                         <div>
-                            <strong style="color:#f8fafc;">{{ c.title }}</strong>
+                            <strong style="color:#faf5ef;">{{ c.title }}</strong>
                             <span style="color:#fbbf24; font-weight:800;">— ₹{{ c.combo_price }}</span>
                             {% if c.is_active %}
                                 <span style="background:#065f46; color:#6ee7b7; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Active</span>
                             {% else %}
-                                <span style="background:#334155; color:#cbd5e1; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Ended</span>
+                                <span style="background:#3d2c22; color:#e7dacb; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Ended</span>
                             {% endif %}
-                            <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">
+                            <div style="font-size:0.78rem; color:#b8a799; margin-top:2px;">
                                 {% for ci in c.items.all %}{{ ci.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
                             </div>
                         </div>
@@ -607,54 +619,55 @@
         </div>
 
         <div class="mgr-card">
-            <h2>🍽️ Add Menu Item</h2>
+            <h2>☕ Add Café Menu Item</h2>
             <form method="POST">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="add_menu">
                 <div class="form-row">
                     <div>
-                        <label>Dish Name</label>
-                        <input type="text" name="name" class="mgr-input" placeholder="Paneer Tikka Masala" required>
+                        <label>Item Name</label>
+                        <input type="text" name="name" class="mgr-input" placeholder="Oat Cortado" required>
                     </div>
                     <div>
                         <label>Price (₹)</label>
-                        <input type="number" step="0.01" name="price" class="mgr-input" placeholder="280" required>
+                        <input type="number" step="0.01" name="price" class="mgr-input" placeholder="190" required>
                     </div>
                 </div>
                 <div class="form-row">
                     <div>
                         <label>Menu Category</label>
                         <select name="category" class="mgr-select">
-                            <option value="STARTERS">Starters</option>
-                            <option value="MAINS" selected>Mains</option>
-                            <option value="BREADS">Breads & Rice</option>
-                            <option value="BEVERAGES">Beverages</option>
-                            <option value="DESSERTS">Desserts</option>
+                            <option value="ESPRESSO" selected>Espresso &amp; Hot Coffee</option>
+                            <option value="COLD_BREW">Cold Brew &amp; Iced</option>
+                            <option value="TEA_MATCHA">Tea &amp; Matcha</option>
+                            <option value="BAKERY">Artisan Bakery</option>
+                            <option value="PASTRIES">Pastries &amp; Cakes</option>
+                            <option value="COMBOS">Café Combos</option>
                         </select>
                     </div>
                     <div>
-                        <label>Kitchen Station (KDS Tag)</label>
+                        <label>Barista Station (KDS Tag)</label>
                         <select name="station" class="mgr-select">
-                            <option value="TANDOOR">Tandoor</option>
-                            <option value="CURRY" selected>Curry Kitchen</option>
-                            <option value="DRINKS">Bar & Drinks</option>
+                            <option value="BARISTA" selected>Espresso Bar</option>
+                            <option value="COLD_BAR">Cold Brew &amp; Matcha Bar</option>
+                            <option value="BAKERY_KITCHEN">Pastry &amp; Bakery Counter</option>
                         </select>
                     </div>
                 </div>
                 <div class="form-row">
                     <div>
                         <label>Prep Time (mins)</label>
-                        <input type="number" name="prep_time" class="mgr-input" value="15">
+                        <input type="number" name="prep_time" class="mgr-input" value="8">
                     </div>
                     <div>
                         <label>Allergens (optional)</label>
-                        <input type="text" name="allergens" class="mgr-input" placeholder="Dairy, Nuts">
+                        <input type="text" name="allergens" class="mgr-input" placeholder="Dairy, Gluten, Tree Nuts">
                     </div>
                 </div>
-                <input type="text" name="description" class="mgr-input" placeholder="Short description (e.g., Chargrilled cottage cheese in rich tomato gravy)">
-                <input type="text" name="customizations" class="mgr-input" placeholder="Extra Add-ons (default ₹0 if no price): e.g. Extra Curry, Extra Pav:25, Extra Cheese:40">
-                <input type="url" name="image_url" class="mgr-input" placeholder="Dish Photo URL (optional — paste direct image link for 3D platter)">
-                <label style="font-size:0.82rem; color:#94a3b8;">Cart Upsell Pairings (optional):</label>
+                <input type="text" name="description" class="mgr-input" placeholder="Short description (e.g., Double ristretto balanced with silky steamed milk)">
+                <input type="text" name="customizations" class="mgr-input" placeholder="Milk / Add-ons (default ₹0 if no price): e.g. Extra Shot:40, Oat Milk:30, Decaf">
+                <input type="url" name="image_url" class="mgr-input" placeholder="Item Photo URL (optional — paste direct image link for 3D showcase)">
+                <label style="font-size:0.82rem; color:#b8a799;">Cart Pairing Suggestions (optional):</label>
                 <select name="upsell_ids" multiple class="mgr-select" style="height:74px;">
                     {% for d in menu_items %}
                     <option value="{{ d.id }}">{{ d.name }} (₹{{ d.price }})</option>
@@ -662,27 +675,27 @@
                 </select>
                 <div style="display:flex; gap:18px; flex-wrap:wrap; margin:6px 0 14px;">
                     <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                        <input type="checkbox" name="is_veg" checked> Pure Vegetarian (Green Dot)
+                        <input type="checkbox" name="is_veg" checked> Vegetarian / Plant-Friendly
                     </label>
                     <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                        <input type="checkbox" name="is_featured" checked> ✨ Show on 3D QR Showcase Platter
+                        <input type="checkbox" name="is_featured" checked> ✨ Show on 3D QR Showcase
                     </label>
                 </div>
-                <button type="submit" class="btn-primary">Add Dish to Menu</button>
+                <button type="submit" class="btn-primary">Add Item to Café Menu</button>
             </form>
         </div>
     </div>
 
     <div class="mgr-card" style="margin-bottom: 28px;">
-        <h2>📱 Active Tables & Instant QR Codes ({{ tables_with_qr|length }} Tables)</h2>
+        <h2>📱 Active Café Tables &amp; Instant QR Codes ({{ tables_with_qr|length }} Tables)</h2>
         <div class="qr-list">
             {% for item in tables_with_qr %}
             <div class="qr-box">
                 <h3 style="margin:0 0 8px;">Table {{ item.table.number }} ({{ item.table.capacity }} Seats)</h3>
                 <img src="data:image/png;base64,{{ item.qr_b64 }}" alt="QR Table {{ item.table.number }}">
-                <p style="font-size:0.75rem; color:#94a3b8; word-break:break-all; margin:8px 0;">{{ item.url }}</p>
+                <p style="font-size:0.75rem; color:#b8a799; word-break:break-all; margin:8px 0;">{{ item.url }}</p>
                 <div style="display:flex; gap:6px; justify-content:center;">
-                    <a href="data:image/png;base64,{{ item.qr_b64 }}" download="{{ restro_slug }}_Table_{{ item.table.number }}_QR.png" class="btn-primary" style="padding:6px 10px; font-size:0.8rem; text-decoration:none;">Download PNG</a>
+                    <a href="data:image/png;base64,{{ item.qr_b64 }}" download="{{ restro_slug }}_Table_{{ item.table.number }}_QR.png" class="btn-primary" style="padding:6px 10px; font-size:0.8rem; text-decoration:none; width:auto;">Download PNG</a>
                     <form method="POST" action="{% url 'delete_table' restro_slug item.table.id %}" onsubmit="return confirm('Delete Table {{ item.table.number }}?');">
                         {% csrf_token %}
                         <button type="submit" class="btn-danger">Delete</button>
@@ -694,26 +707,26 @@
     </div>
 
     <div class="mgr-card" id="liveMenuSection">
-        <h2>📋 Live Menu Items ({{ menu_items|length }} Dishes) &amp; Combo Offers ({{ promo_combos|length }})</h2>
+        <h2>📋 Live Café Menu Items ({{ menu_items|length }} Items) &amp; Combo Offers ({{ promo_combos|length }})</h2>
 
-        <div id="liveMenuComboBlock" style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px 16px; margin-bottom:18px;">
+        <div id="liveMenuComboBlock" style="background:#140e0b; border:1px solid #3d2c22; border-radius:12px; padding:14px 16px; margin-bottom:18px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
                 <strong style="color:#fbbf24; font-size:0.98rem;">🔥 Combo Offers (End Expired Offers or Delete)</strong>
-                <small style="color:#94a3b8;">Ending an offer removes it from the customer menu immediately.</small>
+                <small style="color:#b8a799;">Ending an offer removes it from the customer menu immediately.</small>
             </div>
             {% if promo_combos %}
             <div class="combo-manage-list" style="margin-top:8px;">
                 {% for c in promo_combos %}
-                <div class="combo-manage-row {% if not c.is_active %}expired{% endif %}" style="background:#1e293b;">
+                <div class="combo-manage-row {% if not c.is_active %}expired{% endif %}" style="background:#241914;">
                     <div>
-                        <strong style="color:#f8fafc;">{{ c.title }}</strong>
+                        <strong style="color:#faf5ef;">{{ c.title }}</strong>
                         <span style="color:#fbbf24; font-weight:800;">— ₹{{ c.combo_price }}</span>
                         {% if c.is_active %}
                             <span style="background:#065f46; color:#6ee7b7; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Active</span>
                         {% else %}
-                            <span style="background:#334155; color:#cbd5e1; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Ended</span>
+                            <span style="background:#3d2c22; color:#e7dacb; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin-left:6px;">Ended</span>
                         {% endif %}
-                        <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">
+                        <div style="font-size:0.78rem; color:#b8a799; margin-top:2px;">
                             {% for ci in c.items.all %}{{ ci.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
                         </div>
                     </div>
@@ -739,7 +752,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <p style="color:#64748b; margin:0; font-size:0.86rem;">No combo offers created yet.</p>
+            <p style="color:#b8a799; margin:0; font-size:0.86rem;">No combo offers created yet.</p>
             {% endif %}
         </div>
 
@@ -747,11 +760,11 @@
             <table class="menu-table">
                 <thead>
                     <tr>
-                        <th>Dish</th>
+                        <th>Item</th>
                         <th>Category</th>
                         <th>KDS Station</th>
-                        <th>Price & Add-ons (Edit Anytime)</th>
-                        <th>Stock & 3D Platter</th>
+                        <th>Price &amp; Add-ons (Edit Anytime)</th>
+                        <th>Stock &amp; 3D Showcase</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -760,7 +773,7 @@
                     <tr style="{% if not dish.is_available %}opacity:0.65;{% endif %}">
                         <td>
                             <strong>{% if dish.is_veg %}🟢{% else %}🔴{% endif %} {{ dish.name }}</strong>
-                            {% if dish.description %}<br><small style="color:#94a3b8;">{{ dish.description }}</small>{% endif %}
+                            {% if dish.description %}<br><small style="color:#b8a799;">{{ dish.description }}</small>{% endif %}
                         </td>
                         <td>{{ dish.category }}</td>
                         <td>{{ dish.station }}</td>
@@ -770,13 +783,13 @@
                                 <input type="hidden" name="action" value="update_menu_item">
                                 <input type="hidden" name="item_id" value="{{ dish.id }}">
                                 <div style="display:flex; gap:6px; align-items:center;">
-                                    <span style="color:#94a3b8; font-weight:700;">₹</span>
+                                    <span style="color:#b8a799; font-weight:700;">₹</span>
                                     <input type="number" step="0.01" name="price" value="{{ dish.price }}" class="mgr-input" style="margin:0; padding:6px 8px; width:95px;" required>
                                     <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.78rem;">Save</button>
                                 </div>
                                 <input type="text" name="customizations"
                                        value="{% for opt in dish.customizations %}{{ opt.name }}{% if opt.price and opt.price > 0 %}:{{ opt.price }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}"
-                                       placeholder="Add-ons: Extra Curry, Cheese:40"
+                                       placeholder="Add-ons: Extra Shot:40, Oat Milk:30"
                                        class="mgr-input" style="margin:0; padding:5px 8px; font-size:0.78rem;">
                             </form>
                         </td>
@@ -786,7 +799,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="toggle_availability">
                                     <input type="hidden" name="item_id" value="{{ dish.id }}">
-                                    <button type="submit" style="background:{% if dish.is_available %}#065f46; color:#6ee7b7{% else %}#7f1d1d; color:#fecaca{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem; width:100%;">
+                                    <button type="submit" style="background:{% if dish.is_available %}#065f46{% else %}#7f1d1d{% endif %}; color:{% if dish.is_available %}#6ee7b7{% else %}#fecaca{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem; width:100%;">
                                         {% if dish.is_available %}✅ In Stock{% else %}🚫 Sold Out{% endif %}
                                     </button>
                                 </form>
@@ -794,14 +807,14 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="toggle_featured">
                                     <input type="hidden" name="item_id" value="{{ dish.id }}">
-                                    <button type="submit" style="background:{% if dish.is_featured %}#f59e0b; color:#111{% else %}#334155; color:#cbd5e1{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem; width:100%;">
+                                    <button type="submit" style="background:{% if dish.is_featured %}#f59e0b{% else %}#3d2c22{% endif %}; color:{% if dish.is_featured %}#1c110a{% else %}#e7dacb{% endif %}; border:none; padding:6px 10px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem; width:100%;">
                                         {% if dish.is_featured %}✨ Featured{% else %}☆ Add to 3D{% endif %}
                                     </button>
                                 </form>
                             </div>
                         </td>
                         <td>
-                            <form method="POST" action="{% url 'delete_menu_item' restro_slug dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from menu?');">
+                            <form method="POST" action="{% url 'delete_menu_item' restro_slug dish.id %}" onsubmit="return confirm('Remove {{ dish.name }} from café menu?');">
                                 {% csrf_token %}
                                 <button type="submit" class="btn-danger">Delete</button>
                             </form>

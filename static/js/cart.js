@@ -1,10 +1,10 @@
 const cart = {}; // key -> { id, type, comboId, comboTitle, comboItems, name, basePrice, unitPrice, spice, customizations, notes, isUpsell, qty }
 
 const ALERT_CONFIRM_MESSAGES = {
-    WATER: "Water refill request sent to waiter!",
-    NAPKINS: "Napkin request sent to waiter!",
-    WAITER: "Waiter has been called to your table!",
-    BILL: "Bill request sent to waiter/manager!",
+    WATER: "Water refill request sent to barista/server!",
+    NAPKINS: "Napkin request sent to barista/server!",
+    WAITER: "Barista/server has been called to your table!",
+    BILL: "Bill request sent to manager/counter!",
 };
 
 function showAssistancePopup(message) {
@@ -25,7 +25,7 @@ function showAssistancePopup(message) {
             border-radius: 12px;
             font-weight: 800;
             font-size: 0.92rem;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+            box-shadow: 0 10px 25px rgba(28, 20, 16, 0.45);
             text-align: center;
             max-width: 90vw;
         `;
@@ -94,12 +94,12 @@ function restoreCartFromSession() {
                     id: normalizeItemId(val.id),
                     type: isCombo ? "combo" : "item",
                     comboId: isCombo ? parseInt(val.comboId, 10) || 0 : null,
-                    comboTitle: isCombo ? String(val.comboTitle || val.name || "Chef Combo") : "",
+                    comboTitle: isCombo ? String(val.comboTitle || val.name || "Café Combo") : "",
                     comboItems: Array.isArray(val.comboItems) ? val.comboItems : [],
-                    name: String(val.name || "Dish"),
+                    name: String(val.name || "Café Item"),
                     basePrice: parseFloat(val.basePrice) || 0,
                     unitPrice: parseFloat(val.unitPrice) || 0,
-                    spice: String(val.spice || "Medium"),
+                    spice: String(val.spice || "Hot"),
                     customizations: Array.isArray(val.customizations) ? val.customizations : [],
                     notes: String(val.notes || ""),
                     isUpsell: Boolean(val.isUpsell),
@@ -135,18 +135,18 @@ function lockOrderingAfterEndedSession() {
             display: inline-flex;
             align-items: center;
             justify-content: space-between;
-            background: #ffffff;
-            border: 1.5px solid #ea580c;
+            background: #faf6f0;
+            border: 1.5px solid #c26d1f;
             border-radius: 8px;
             min-width: 94px;
             height: 36px;
-            box-shadow: 0 2px 6px rgba(234, 88, 12, 0.16);
+            box-shadow: 0 2px 6px rgba(194, 109, 31, 0.16);
             overflow: hidden;
         }
         .swiggy-stepper button {
             background: transparent;
             border: none;
-            color: #ea580c;
+            color: #c26d1f;
             font-size: 1.15rem;
             font-weight: 800;
             width: 30px;
@@ -158,20 +158,21 @@ function lockOrderingAfterEndedSession() {
             padding: 0;
         }
         .swiggy-stepper button:active {
-            background: #ffedd5;
+            background: #fef3c7;
         }
         .swiggy-stepper span {
-            color: #ea580c;
+            color: #c26d1f;
             font-weight: 800;
             font-size: 0.95rem;
             min-width: 24px;
             text-align: center;
+            font-variant-numeric: tabular-nums;
         }
         #cartDrawerBackdrop {
             display: none;
             position: fixed;
             inset: 0;
-            background: rgba(15, 23, 42, 0.55);
+            background: rgba(28, 20, 16, 0.6);
             z-index: 998;
         }
         #cartDrawer {
@@ -182,10 +183,11 @@ function lockOrderingAfterEndedSession() {
             transform: translateX(-50%);
             width: 100%;
             max-width: 480px;
-            background: #ffffff;
-            color: #0f172a;
+            background: #faf6f0;
+            color: #1c1410;
+            border: 1px solid #d6c7b8;
             border-radius: 16px 16px 0 0;
-            box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 -8px 25px rgba(28, 20, 16, 0.28);
             z-index: 999;
             padding: 18px;
             box-sizing: border-box;
@@ -196,7 +198,7 @@ function lockOrderingAfterEndedSession() {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 1px solid #e2e8f0;
+            border-bottom: 1px solid #e6ddd2;
             padding-bottom: 10px;
             margin-bottom: 10px;
         }
@@ -206,7 +208,7 @@ function lockOrderingAfterEndedSession() {
             align-items: center;
             gap: 10px;
             padding: 10px 0;
-            border-bottom: 1px dashed #e2e8f0;
+            border-bottom: 1px dashed #d6c7b8;
         }
         .btn-clear-cart {
             background: #fee2e2;
@@ -221,13 +223,13 @@ function lockOrderingAfterEndedSession() {
         .upsell-box {
             margin-top: 12px;
             background: #fffbeb;
-            border: 1px solid #fcd34d;
+            border: 1px solid #f59e0b;
             border-radius: 12px;
             padding: 10px 12px;
         }
         .upsell-pill-btn {
             background: #f59e0b;
-            color: #111827;
+            color: #1c1410;
             border: none;
             border-radius: 999px;
             padding: 5px 10px;
@@ -304,10 +306,10 @@ document.addEventListener("DOMContentLoaded", () => {
     drawer.id = "cartDrawer";
     drawer.innerHTML = `
         <div class="drawer-header">
-            <strong style="font-size:1.05rem;">Your Order Cart</strong>
+            <strong style="font-size:1.05rem;">☕ Your Café Order Cart</strong>
             <div style="display:flex; gap:8px; align-items:center;">
                 <button type="button" class="btn-clear-cart" onclick="clearCart()">Clear All</button>
-                <button type="button" onclick="toggleCartDrawer(false)" style="background:none;border:none;font-size:1.2rem;cursor:pointer;">✕</button>
+                <button type="button" onclick="toggleCartDrawer(false)" style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:#1c1410;">✕</button>
             </div>
         </div>
         <div id="drawerItemsList"></div>
@@ -328,7 +330,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const id = spiceSelect.id.replace("spice-", "");
         const onclickAttr = addBtn.getAttribute("onclick") || "";
         const match = onclickAttr.match(/add(?:DishWithExtras|ToCart)\(\d+,\s*'([^']*)',\s*([\d.]+)\)/);
-        const name = match ? match[1] : "Dish";
+        const name = match ? match[1] : "Café Item";
         const price = match ? parseFloat(match[2]) : 0;
 
         const stepper = document.createElement("div");
@@ -373,13 +375,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function addToCart(id, name, price, extras = {}) {
     if (window.__SESSION_SETTLED__ || (window.EXPECTED_EPOCH && window.DINING_EPOCH !== window.EXPECTED_EPOCH)) {
-        alert("This table's bill is settled. Previous session cannot place new orders.");
+        alert("This table's bill is settled. Previous session cannot place new café orders.");
         return;
     }
     const isCombo = extras.type === "combo" && extras.comboId;
     const numericDishId = !isCombo ? parseInt(id, 10) : 0;
     const spiceEl = !isCombo && Number.isFinite(numericDishId) ? document.getElementById(`spice-${numericDishId}`) : null;
-    const spice = extras.spice || (spiceEl ? spiceEl.value : "Medium");
+    const spice = extras.spice || (spiceEl ? spiceEl.value : "Hot");
     const customizations = Array.isArray(extras.customizations) ? extras.customizations : [];
     const notes = (extras.notes || "").trim();
     const isUpsell = Boolean(extras.isUpsell);
@@ -394,7 +396,7 @@ function addToCart(id, name, price, extras = {}) {
             id: isCombo ? `combo_${extras.comboId}` : numericDishId,
             type: isCombo ? "combo" : "item",
             comboId: isCombo ? parseInt(extras.comboId, 10) : null,
-            comboTitle: isCombo ? String(extras.comboTitle || name || "Chef Combo") : "",
+            comboTitle: isCombo ? String(extras.comboTitle || name || "Café Combo") : "",
             comboItems: isCombo && Array.isArray(extras.comboItems) ? extras.comboItems : [],
             name,
             basePrice,
@@ -492,8 +494,8 @@ function renderCartUI() {
             row.className = "drawer-item";
             row.innerHTML = `
                 <div>
-                    <div style="font-weight:700;">${escapeHtml(item.name)} ${item.isUpsell ? '<small style="color:#d97706;">• Paired</small>' : ""}</div>
-                    <small style="color:#64748b;">Spice: ${escapeHtml(item.spice)} • ₹${item.unitPrice.toFixed(2)} each</small>
+                    <div style="font-weight:700;">${escapeHtml(item.name)} ${item.isUpsell ? '<small style="color:#b45309;">• Paired</small>' : ""}</div>
+                    <small style="color:#6e5a4f;">Prep / Temp: ${escapeHtml(item.spice)} • ₹${item.unitPrice.toFixed(2)} each</small>
                     ${comboSubHtml}
                     ${addonsHtml}
                     ${noteHtml}
@@ -516,13 +518,13 @@ function renderCartUI() {
         if (suggestions.length > 0) {
             upsellSlot.innerHTML = `
                 <div class="upsell-box">
-                    <div style="font-size:0.8rem; font-weight:800; color:#92400e; margin-bottom:6px;">✨ Pairs Great With Your Order</div>
+                    <div style="font-size:0.8rem; font-weight:800; color:#92400e; margin-bottom:6px;">✨ Pairs Great With Your Coffee</div>
                     <div style="display:flex; flex-direction:column; gap:6px;">
                         ${suggestions
                             .map(
                                 (s) => `
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.84rem;">
-                                <span><strong>${escapeHtml(s.name)}</strong> <small style="color:#64748b;">(₹${Number(s.price).toFixed(0)})</small></span>
+                                <span><strong>${escapeHtml(s.name)}</strong> <small style="color:#6e5a4f;">(₹${Number(s.price).toFixed(0)})</small></span>
                                 <button type="button" class="upsell-pill-btn" onclick="addToCart(${s.id}, '${escapeHtml(s.name).replace(/'/g, "\\'")}', ${Number(s.price)}, { isUpsell: true })">+ Add</button>
                             </div>
                         `
@@ -561,7 +563,7 @@ let isPlacingOrder = false;
 
 async function placeOrder(tableSlug) {
     if (window.__SESSION_SETTLED__ || (window.EXPECTED_EPOCH && window.DINING_EPOCH !== window.EXPECTED_EPOCH)) {
-        alert("This table's bill is settled. Previous session cannot place new orders.");
+        alert("This table's bill is settled. Previous session cannot place new café orders.");
         return;
     }
     if (isPlacingOrder) return;
@@ -602,7 +604,7 @@ async function placeOrder(tableSlug) {
         if (orderBtn) {
             orderBtn.disabled = false;
             orderBtn.style.opacity = "";
-            orderBtn.textContent = originalText || "Place Order";
+            orderBtn.textContent = originalText || "Place Café Order";
         }
     };
 
@@ -626,7 +628,7 @@ async function placeOrder(tableSlug) {
             payload.lon = pos.coords.longitude;
         } catch (err) {
             resetBtn();
-            alert("Please allow Location access to place an order from your table.");
+            alert("Please allow Location access to place a café order from your table.");
             return;
         }
     }
@@ -650,7 +652,7 @@ async function placeOrder(tableSlug) {
         } else if (res.status === 403) {
             lockOrderingAfterEndedSession();
             resetBtn();
-            alert(data.error || "This dining session has ended. Please scan the table QR code for a new session.");
+            alert(data.error || "This café session has ended. Please scan the table QR code for a new session.");
         } else {
             resetBtn();
             alert(data.error || "Could not place order.");
@@ -666,7 +668,7 @@ let isSendingAlert = false;
 async function sendAlert(tableSlug, alertType) {
     if (isSendingAlert) return;
     isSendingAlert = true;
-    const defaultMsg = ALERT_CONFIRM_MESSAGES[alertType] || "Request sent to waiter!";
+    const defaultMsg = ALERT_CONFIRM_MESSAGES[alertType] || "Request sent to barista/server!";
     try {
         const res = await fetch(`${getRestroPrefix()}/api/t/${tableSlug}/alert/`, {
             method: "POST",

@@ -6,8 +6,8 @@
 <link rel="stylesheet" href="{% static 'css/customer.css' %}">
 <style>
     .tip-btn {
-        background: #334155;
-        color: #f8fafc;
+        background: #33241c;
+        color: #faf6f0;
         border: 2px solid transparent;
         padding: 8px 14px;
         border-radius: 999px;
@@ -17,16 +17,18 @@
         font-size: 0.85rem;
     }
     .tip-btn.active {
-        background: #d97706;
+        background: #c26d1f;
         color: #ffffff;
         border-color: #fbbf24;
-        box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+        box-shadow: 0 4px 12px rgba(194, 109, 31, 0.35);
     }
     .custom-input-inline {
         width: 100%;
         padding: 9px 12px;
-        border: 1px solid #cbd5e1;
+        border: 1px solid #d6c7b8;
         border-radius: 8px;
+        background: #faf6f0;
+        color: #1c1410;
         font-size: 0.95rem;
         font-weight: 700;
         margin-top: 6px;
@@ -34,16 +36,17 @@
     }
     .split-breakdown {
         font-size: 0.85rem;
-        color: #64748b;
+        color: #6e5a4f;
         margin: -6px 0 14px;
         display: flex;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 6px;
+        font-variant-numeric: tabular-nums;
     }
     .upi-box {
-        background: #f8fafc;
-        border: 1px dashed #94a3b8;
+        background: #faf6f0;
+        border: 1px dashed #c8b8a6;
         border-radius: 12px;
         padding: 16px;
         text-align: center;
@@ -55,7 +58,7 @@
         background: #fff;
         padding: 8px;
         border-radius: 10px;
-        border: 1px solid #e2e8f0;
+        border: 1px solid #e6ddd2;
     }
     .upi-amount-tag {
         display: inline-block;
@@ -69,33 +72,33 @@
     }
     .rzp-box {
         display: none;
-        background: #eff6ff;
-        border: 1px solid #93c5fd;
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
         border-radius: 12px;
         padding: 14px;
         text-align: center;
         margin: 14px 0 18px;
-        color: #1e3a8a;
+        color: #78350f;
         font-size: 0.88rem;
     }
     .receipt-box {
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
+        background: #faf6f0;
+        border: 1px solid #d6c7b8;
         border-radius: 12px;
         padding: 14px;
         text-align: left;
         margin: 12px 0 16px;
-        color: #0f172a;
+        color: #1c1410;
         font-size: 0.88rem;
     }
     .feedback-box {
         background: #fffbeb;
-        border: 1px solid #fcd34d;
+        border: 1px solid #f59e0b;
         border-radius: 12px;
         padding: 14px;
         text-align: left;
         margin-top: 12px;
-        color: #1e293b;
+        color: #1c1410;
         font-size: 0.86rem;
     }
     .pay-lock-banner {
@@ -112,15 +115,26 @@
         color: #92400e;
     }
     .pay-lock-banner.manager {
-        background: #eff6ff;
-        border: 1px solid #3b82f6;
-        color: #1e40af;
+        background: #fef3c7;
+        border: 1px solid #d97706;
+        color: #78350f;
     }
     .locked-pay-btn {
-        background: #94a3b8 !important;
+        background: #a8998a !important;
         color: #ffffff !important;
         cursor: not-allowed !important;
-        opacity: 0.75;
+        opacity: 0.8;
+    }
+    #payMethod {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #d6c7b8;
+        background: #faf6f0;
+        color: #1c1410;
+        font-weight: 700;
+        margin-top: 6px;
+        box-sizing: border-box;
     }
     @media print {
         .top-bar, #paymentSection .btn-primary, .no-print, .feedback-box {
@@ -139,7 +153,7 @@
 
     <header class="top-bar">
         {% if orders %}
-        <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-pill">← Menu</a>
+        <a href="{% url 'customer_menu' restro_slug table.slug %}" class="btn-pill">← Café Menu</a>
         {% endif %}
         <h2>Table {{ table.number }} Bill</h2>
     </header>
@@ -166,7 +180,7 @@
             </div>
             {% endfor %}
         {% empty %}
-            <p>No unpaid orders for this table.</p>
+            <p>No unpaid café orders for this table.</p>
         {% endfor %}
         <hr>
         {% if discount_total > 0 %}
@@ -176,11 +190,11 @@
         </div>
         {% endif %}
         <div class="bill-row">
-            <span>Food & Add-ons Subtotal</span>
+            <span>Drinks, Bakery &amp; Add-ons Subtotal</span>
             <span id="baseSubtotal" data-amount="{{ subtotal }}">₹{{ subtotal }}</span>
         </div>
         {% if gst_percent > 0 %}
-        <div class="bill-row" style="color:#475569; font-size:0.92rem;">
+        <div class="bill-row" style="color:#6e5a4f; font-size:0.92rem;">
             <span>GST ({{ gst_percent }}%)</span>
             <span id="gstAmountDisplay" data-gst="{{ gst_amount }}" data-rate="{{ gst_percent }}">₹{{ gst_amount }}</span>
         </div>
@@ -195,10 +209,10 @@
 
     <section class="bill-card" id="paymentSection">
         {% if orders %}
-        <h3>Split Bill & Tip</h3>
+        <h3>Split Bill &amp; Tip</h3>
         <label style="display:block; margin-bottom:12px;">
             <span style="font-weight:700; font-size:0.9rem;">Split Equally Between (Number of People):</span>
-            <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
+            <div style="display:flex; gap:8px; align-items:center; margin-top:6px; flex-wrap:wrap;">
                 <input type="number" id="splitCount" value="1" min="1" max="50" step="1"
                        oninput="updateCheckoutUI(true)" onchange="updateCheckoutUI(true)"
                        class="custom-input-inline" style="margin-top:0; width:110px;">
@@ -211,7 +225,7 @@
             </div>
         </label>
 
-        <div style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Optional Tip (₹):</div>
+        <div style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Optional Barista Tip (₹):</div>
         <div class="tip-row" id="tipButtons" style="flex-wrap:wrap; gap:6px;">
             <button type="button" class="tip-btn active" data-tip="0" onclick="selectTip(0, this)">✓ No Tip</button>
             <button type="button" class="tip-btn" data-tip="20" onclick="selectTip(20, this)">₹20</button>
@@ -249,10 +263,10 @@
         </div>
 
         <div id="upiQrBox" class="upi-box" style="display:none;">
-            <div style="font-weight:700; color:#0f172a; margin-bottom:8px;">Scan with GPay / PhonePe / Paytm</div>
+            <div style="font-weight:700; color:#1c1410; margin-bottom:8px;">Scan with GPay / PhonePe / Paytm</div>
             <img id="upiQrImg" src="" alt="UPI Payment QR">
             <div><span class="upi-amount-tag" id="upiPayLabel">Pay ₹{{ bill_with_gst }}</span></div>
-            <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">{{ restaurant_name }} • Table {{ table.number }}</div>
+            <div style="font-size:0.78rem; color:#6e5a4f; margin-top:6px;">{{ restaurant_name }} • Table {{ table.number }}</div>
         </div>
 
         <div id="payActionSlot">
@@ -260,7 +274,7 @@
                 <div style="background:#fef3c7; border:2px solid #f59e0b; color:#92400e; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:700; text-align:center; margin-bottom:10px;">
                     ⏳ Payment of <strong>₹{{ grand_total }}</strong> via <strong>{{ pending_method }}</strong> submitted!
                     <div style="font-weight:500; font-size:0.82rem; margin-top:4px;">
-                        Waiting for cashier/manager to verify receipt. This screen updates automatically.
+                        Waiting for barista/manager to verify receipt. This screen updates automatically.
                     </div>
                 </div>
                 <button type="button" class="btn-primary full-width" disabled style="background:#d97706; color:#fff; cursor:not-allowed; opacity:0.9;">
@@ -272,14 +286,14 @@
                 </button>
             {% elif has_unserved %}
                 <div id="payLockBanner" class="pay-lock-banner kitchen">
-                    ⏳ Your food is still in the kitchen. <strong>Payment</strong> will unlock once served and finalized by the manager.
+                    ☕ Your drinks &amp; bakery items are still being prepped by the barista. <strong>Payment</strong> will unlock once served and finalized by the manager.
                 </div>
                 <button type="button" id="confirmPayBtn" class="btn-primary full-width locked-pay-btn" disabled aria-disabled="true">
-                    🔒 Payment Locked (Waiting for Kitchen &amp; Manager)
+                    🔒 Payment Locked (Waiting for Barista &amp; Manager)
                 </button>
             {% elif not is_bill_approved %}
                 <div id="payLockBanner" class="pay-lock-banner manager">
-                    🧾 Your food is served; waiting for the manager to open your bill. <strong>Payment</strong> will unlock automatically once approved.
+                    🧾 Your order is served; waiting for the manager to open your bill. <strong>Payment</strong> will unlock automatically once approved.
                 </div>
                 <button type="button" id="notifyManagerBtn" class="btn-primary full-width" onclick="sendAlert('{{ table.slug }}', 'BILL')" style="background:#2563eb; margin-bottom:8px;">
                     🔔 Notify Manager to Open Bill
@@ -293,12 +307,12 @@
             <div id="settledBillPanel" style="text-align:center; padding:14px 6px;">
                 <div style="font-size:2.4rem;">✅</div>
                 <h3 style="color:#059669; margin:6px 0;">Bill Settled!</h3>
-                <p style="color:#475569; margin:0 0 12px;">Thank you for dining at <strong>{{ restaurant_name }}</strong>! You may now leave the table.</p>
+                <p style="color:#5c493d; margin:0 0 12px;">Thank you for visiting <strong>{{ restaurant_name }}</strong>! You may now leave the café table.</p>
 
                 {% if settled_orders %}
                 <div class="receipt-box" id="printableReceipt">
-                    <div style="font-weight:800; font-size:1rem; border-bottom:1px dashed #cbd5e1; padding-bottom:6px; margin-bottom:8px;">
-                        {{ restaurant_name }} — Table {{ table.number }} Receipt
+                    <div style="font-weight:800; font-size:1rem; border-bottom:1px dashed #c8b8a6; padding-bottom:6px; margin-bottom:8px;">
+                        ☕ {{ restaurant_name }} — Table {{ table.number }} Receipt
                     </div>
                     {% for s_order in settled_orders %}
                         {% for item in s_order.items.all %}
@@ -317,13 +331,13 @@
                     <div class="bill-row"><span>GST ({{ gst_percent }}%)</span><span>₹{{ settled_gst }}</span></div>
                     {% endif %}
                     {% if settled_tip > 0 %}
-                    <div class="bill-row"><span>Tip</span><span>₹{{ settled_tip }}</span></div>
+                    <div class="bill-row"><span>Barista Tip</span><span>₹{{ settled_tip }}</span></div>
                     {% endif %}
                     <div class="bill-row total"><span>Total Paid ({{ settled_method }})</span><span>₹{{ settled_grand }}</span></div>
                 </div>
 
                 <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;" class="no-print">
-                    <button type="button" class="btn-primary" style="flex:1; background:#0f172a;" onclick="window.print()">
+                    <button type="button" class="btn-primary" style="flex:1; background:#1c1410;" onclick="window.print()">
                         🖨️ Print / Save PDF Bill
                     </button>
                 </div>
@@ -331,7 +345,7 @@
 
                 <!-- QUICK CUSTOMER FEEDBACK -->
                 <div class="feedback-box" id="feedbackCard">
-                    <div style="font-weight:800; font-size:0.92rem; margin-bottom:6px;">⭐ How was your experience today?</div>
+                    <div style="font-weight:800; font-size:0.92rem; margin-bottom:6px;">⭐ How was your café visit today?</div>
                     {% if existing_feedback %}
                     <div id="feedbackConfirmed" style="color:#047857; font-weight:700;">
                         ✅ Thanks for your {{ existing_feedback.rating }}★ feedback!
@@ -345,16 +359,16 @@
                             <button type="button" class="tip-btn" data-star="4" onclick="selectStar(4, this)">4★</button>
                             <button type="button" class="tip-btn active" data-star="5" onclick="selectStar(5, this)">5★</button>
                         </div>
-                        <select id="feedbackTagSelect" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid #cbd5e1; margin-bottom:8px; font-weight:700;">
-                            <option value="NONE">No Issues — Great Service & Food</option>
+                        <select id="feedbackTagSelect" style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid #d6c7b8; background:#faf6f0; color:#1c1410; margin-bottom:8px; font-weight:700;">
+                            <option value="NONE">No Issues — Great Coffee &amp; Service</option>
                             <option value="SERVICE_SPEED">Slow Service</option>
-                            <option value="FOOD_TASTE">Food Taste / Quality</option>
-                            <option value="SPICE_LEVEL">Spice Level</option>
-                            <option value="PORTION_SIZE">Portion Size</option>
+                            <option value="FOOD_TASTE">Drink / Bakery Quality</option>
+                            <option value="SPICE_LEVEL">Sweetness / Strength</option>
+                            <option value="PORTION_SIZE">Cup / Portion Size</option>
                         </select>
-                        <input type="text" id="feedbackCommentInput" maxlength="250" placeholder="Optional note for the manager..."
-                               style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid #cbd5e1; box-sizing:border-box; margin-bottom:8px;">
-                        <button type="button" class="btn-primary" style="background:#d97706; color:#fff;" onclick="submitFeedback('{{ table.slug }}')">
+                        <input type="text" id="feedbackCommentInput" maxlength="250" placeholder="Optional note for the café manager..."
+                               style="width:100%; padding:7px 10px; border-radius:8px; border:1px solid #d6c7b8; background:#faf6f0; color:#1c1410; box-sizing:border-box; margin-bottom:8px;">
+                        <button type="button" class="btn-primary" style="background:#c26d1f; color:#fff;" onclick="submitFeedback('{{ table.slug }}')">
                             Send Feedback
                         </button>
                     </div>
@@ -639,7 +653,7 @@
                 amount: orderData.amount,
                 currency: orderData.currency || "INR",
                 name: orderData.restaurant_name || RESTAURANT_NAME,
-                description: `Table ${TABLE_NUM} Dining Bill`,
+                description: `Table ${TABLE_NUM} Café Bill`,
                 order_id: orderData.razorpay_order_id,
                 handler: async function (response) {
                     btn.textContent = "Verifying Payment...";
@@ -673,7 +687,7 @@
                     }
                 },
                 theme: {
-                    color: "#10b981"
+                    color: "#c26d1f"
                 }
             };
 

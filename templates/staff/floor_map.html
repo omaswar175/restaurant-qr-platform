@@ -27,6 +27,7 @@
     .dash-header h1 {
         margin: 0;
         font-size: clamp(1.25rem, 2vw, 1.85rem);
+        color: #faf5ef;
     }
     .kpi-bar {
         display: flex;
@@ -34,11 +35,12 @@
         gap: 10px;
         flex-wrap: wrap;
         font-size: clamp(0.85rem, 1vw, 0.98rem);
+        font-variant-numeric: tabular-nums;
     }
     .btn-floor-fs, .btn-floor-logout, .btn-floor-voice {
-        background: #1e293b;
-        color: #f8fafc;
-        border: 1px solid #475569;
+        background: #281d17;
+        color: #faf5ef;
+        border: 1px solid #523b2d;
         padding: 6px 12px;
         border-radius: 999px;
         font-weight: 700;
@@ -49,16 +51,16 @@
         align-items: center;
         gap: 5px;
     }
-    .btn-floor-fs:hover { background: #334155; }
+    .btn-floor-fs:hover { background: #36261d; }
     .btn-floor-voice.voice-on {
         background: #065f46;
         border-color: #10b981;
         color: #ecfdf5;
     }
     .btn-floor-voice.voice-off {
-        background: #334155;
-        border-color: #64748b;
-        color: #cbd5e1;
+        background: #3d2c22;
+        border-color: #6b5243;
+        color: #e7dacb;
     }
     .btn-floor-logout {
         background: #ef4444;
@@ -68,8 +70,8 @@
     .btn-floor-logout:hover { background: #dc2626; }
 
     .wait-banner {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: #1d1511;
+        border: 1px solid #3d2c22;
         border-radius: 12px;
         padding: 12px 18px;
         margin-bottom: 20px;
@@ -80,7 +82,7 @@
         gap: 12px;
     }
     .wait-pills { display: flex; gap: 10px; flex-wrap: wrap; font-size: clamp(0.85rem, 1vw, 0.95rem); }
-    .wait-pill { background: #0f172a; border: 1px solid #475569; padding: 6px 12px; border-radius: 8px; }
+    .wait-pill { background: #140e0b; border: 1px solid #4f392c; padding: 6px 12px; border-radius: 8px; }
 
     /* Responsive Floor Grid + Sidebar Architecture */
     .floor-layout {
@@ -136,31 +138,32 @@
     .table-tile h2 {
         font-size: clamp(1.3rem, 1.6vw, 1.7rem);
         margin: 0 0 4px;
+        color: #faf5ef;
     }
 
     .side-stack { display: flex; flex-direction: column; gap: 20px; }
     .waitlist-card {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: #1d1511;
+        border: 1px solid #3d2c22;
         border-radius: 14px;
         padding: 16px;
     }
-    .waitlist-card h3 { margin: 0 0 12px; font-size: 1.05rem; color: #f8fafc; }
+    .waitlist-card h3 { margin: 0 0 12px; font-size: 1.05rem; color: #faf5ef; }
     .wl-form-grid { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 8px; }
     .wl-input, .wl-select {
         width: 100%;
         padding: 8px 10px;
         border-radius: 8px;
-        border: 1px solid #475569;
-        background: #0f172a;
-        color: #f8fafc;
+        border: 1px solid #4f392c;
+        background: #120d0a;
+        color: #faf5ef;
         box-sizing: border-box;
         font-size: 0.88rem;
     }
     .btn-wl-add {
         width: 100%;
-        background: #10b981;
-        color: #052e16;
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #1c110a;
         font-weight: 800;
         border: none;
         padding: 9px;
@@ -169,9 +172,9 @@
         margin-top: 6px;
     }
     .wl-item {
-        background: #0f172a;
-        border: 1px solid #334155;
-        border-left: 4px solid #38bdf8;
+        background: #140e0b;
+        border: 1px solid #3d2c22;
+        border-left: 4px solid #fbbf24;
         border-radius: 10px;
         padding: 10px 12px;
         margin-top: 10px;
@@ -183,19 +186,19 @@
         align-items: center;
     }
     .btn-seat {
-        background: #3b82f6;
-        color: #fff;
+        background: #10b981;
+        color: #052e16;
         border: none;
         padding: 7px 12px;
         border-radius: 7px;
-        font-weight: 700;
+        font-weight: 800;
         font-size: 0.82rem;
         cursor: pointer;
         white-space: nowrap;
     }
     .btn-wl-cancel {
-        background: #334155;
-        color: #cbd5e1;
+        background: #3d2c22;
+        color: #e7dacb;
         border: none;
         padding: 7px 9px;
         border-radius: 7px;
@@ -230,9 +233,9 @@
         border: 1px solid #10b981;
     }
     #servedVoiceToast {
-        background: #1e3a8a;
-        color: #eff6ff;
-        border: 1px solid #60a5fa;
+        background: #3b1908;
+        color: #fde68a;
+        border: 1px solid #f59e0b;
     }
 </style>
 {% endblock %}
@@ -240,7 +243,7 @@
 {% block content %}
 <div class="dash-container" data-restro-slug="{{ restro_slug }}">
     <header class="dash-header">
-        <h1>🗺️ Live Floor & Service Monitor — {{ restaurant_name }}</h1>
+        <h1>☕ Live Café Floor &amp; Barista Service Monitor — {{ restaurant_name }}</h1>
         <div class="kpi-bar" id="floorKpiBar">
             <span>Total Orders: <strong>{{ total_orders }}</strong></span>
             <span>Shift Revenue: <strong>₹{{ total_revenue }}</strong></span>
@@ -259,7 +262,7 @@
     <div class="wait-banner" id="floorWaitBanner">
         <div class="wait-pills">
             <span class="wait-pill">🟢 Free Tables: <strong>{{ available_tables|length }} / {{ tables|length }}</strong></span>
-            <span class="wait-pill">⏳ Waiting Families: <strong style="color:#fbbf24;">{{ waitlist|length }}</strong></span>
+            <span class="wait-pill">⏳ Waiting Guests: <strong style="color:#fbbf24;">{{ waitlist|length }}</strong></span>
             <span class="wait-pill">
                 ⏱ Est. Wait:
                 <strong style="color:{% if est_wait_mins == 0 %}#10b981{% else %}#f97316{% endif %};">
@@ -267,7 +270,7 @@
                 </strong>
             </span>
         </div>
-        <small style="color:#94a3b8;">Strict First-Come, First-Served queue • Updates live from Entrance Waitlist QR</small>
+        <small style="color:#b8a799;">Strict First-Come, First-Served queue • Updates live from Café Waitlist QR</small>
     </div>
 
     <div id="servedVoiceToast"></div>
@@ -279,7 +282,7 @@
             <div class="table-tile status-{{ t.status|lower }}" id="table-tile-{{ t.number }}">
                 <h2>T{{ t.number }}</h2>
                 <span class="table-status">{{ t.get_status_display }}</span>
-                <span class="table-alert-reason" id="table-reason-{{ t.number }}">{% for alert in alerts %}{% if alert.table_id == t.id %}🔔 {{ alert.get_alert_type_display }}{% endif %}{% endfor %}</span>
+                <span class="table-alert-reason" id="table-reason-{{ t.number }}">{% for alert in alerts %}{% if alert.table_id == t.id %}☕ {{ alert.get_alert_type_display }}{% endif %}{% endfor %}</span>
                 <small>{{ t.capacity }} Seats</small>
             </div>
             {% endfor %}
@@ -288,20 +291,20 @@
         <div class="side-stack" id="floorSideStack">
             <!-- FIRST-COME, FIRST-SERVED WAITING LIST QUEUE -->
             <section class="waitlist-card">
-                <h3>👨‍👩‍👧‍👦 Waiting List — First-Come, First-Served (<span id="wlCountLabel">{{ waitlist|length }}</span>)</h3>
+                <h3>☕ Waiting List — First-Come, First-Served (<span id="wlCountLabel">{{ waitlist|length }}</span>)</h3>
 
                 <form method="POST" class="js-floor-form">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="add_waitlist">
                     <div class="wl-form-grid">
-                        <input type="text" name="guest_name" class="wl-input" placeholder="Family / Guest Name" required>
-                        <input type="number" name="party_size" class="wl-input" value="4" min="1" max="20" title="Total Members">
+                        <input type="text" name="guest_name" class="wl-input" placeholder="Guest / Group Name" required>
+                        <input type="number" name="party_size" class="wl-input" value="2" min="1" max="20" title="Total Guests">
                     </div>
                     <div class="wl-form-grid" style="grid-template-columns: 1fr 1fr;">
                         <input type="text" name="phone" class="wl-input" placeholder="Phone (optional)">
                         <input type="text" name="notes" class="wl-input" placeholder="Notes (optional)">
                     </div>
-                    <button type="submit" class="btn-wl-add">+ Add Walk-In Family to Queue</button>
+                    <button type="submit" class="btn-wl-add">+ Add Walk-In Guest to Queue</button>
                 </form>
 
                 <div id="waitlistQueueContainer" style="margin-top: 12px;">
@@ -310,13 +313,13 @@
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <div>
                                 <strong>#{{ forloop.counter }} {{ entry.guest_name }}</strong>
-                                <span style="color:#93c5fd; font-weight:700;">({{ entry.party_size }} pax)</span>
+                                <span style="color:#fbbf24; font-weight:700;">({{ entry.party_size }} pax)</span>
                             </div>
-                            <small style="color:#94a3b8;">{{ entry.created_at|timesince }} ago</small>
+                            <small style="color:#b8a799;">{{ entry.created_at|timesince }} ago</small>
                         </div>
 
                         {% if entry.notes or entry.phone %}
-                        <div style="font-size:0.78rem; color:#cbd5e1; margin-top:3px;">
+                        <div style="font-size:0.78rem; color:#e7dacb; margin-top:3px;">
                             {% if entry.notes %}📝 {{ entry.notes }}{% endif %}
                             {% if entry.phone %} • 📞 {{ entry.phone }}{% endif %}
                         </div>
@@ -331,7 +334,7 @@
                                     <option value="">Select Free Table...</option>
                                     {% for t in available_tables %}
                                         <option value="{{ t.id }}" {% if t.capacity == entry.party_size %}selected{% endif %}>
-                                            T{{ t.number }} ({{ t.capacity }} seats){% if t.capacity == entry.party_size %} ★ Exact Fit{% elif t.capacity < entry.party_size %} • Add Extra Chair{% endif %}
+                                            T{{ t.number }} ({{ t.capacity }} seats){% if t.capacity == entry.party_size %} ★ Exact Fit{% elif t.capacity < entry.party_size %} • Add Extra Stool / Chair{% endif %}
                                         </option>
                                     {% endfor %}
                                 </select>
@@ -347,14 +350,14 @@
                         </div>
                     </div>
                     {% empty %}
-                    <p style="color:#64748b; font-size:0.85rem; margin:12px 0 0; text-align:center;">No families waiting right now.</p>
+                    <p style="color:#b8a799; font-size:0.85rem; margin:12px 0 0; text-align:center;">No guests waiting right now.</p>
                     {% endfor %}
                 </div>
             </section>
 
-            <!-- EXISTING ACTIVE WAITER ALERTS -->
+            <!-- EXISTING ACTIVE BARISTA / SERVICE ALERTS -->
             <aside class="alerts-panel" style="width:100%; box-sizing:border-box;">
-                <h3>🔔 Active Waiter Alerts</h3>
+                <h3>☕ Active Service Alerts</h3>
                 <div id="alertsFeed">
                     {% for alert in alerts %}
                     <div class="alert-item" id="alert-{{ alert.id }}">
@@ -365,7 +368,7 @@
                         <button type="button" class="btn-resolve" onclick="resolveAlert({{ alert.id }})">Done</button>
                     </div>
                     {% empty %}
-                    <p id="noAlertsMsg">All tables served — no pending alerts.</p>
+                    <p id="noAlertsMsg">All café tables served — no pending alerts.</p>
                     {% endfor %}
                 </div>
             </aside>
@@ -407,7 +410,7 @@ function speakOrderServed(tableNo) {
     const cleanTable = String(tableNo ?? "").trim();
     if (!cleanTable) return;
 
-    const message = `The order ready for table ${cleanTable}. Serve this to table ${cleanTable}.`;
+    const message = `Drink and order ready for table ${cleanTable}. Serve this to table ${cleanTable}.`;
     const toast = document.getElementById("servedVoiceToast");
     if (toast) {
         toast.style.display = "block";

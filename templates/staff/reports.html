@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Dish & Feedback Report — {{ restaurant_name }}{% endblock %}
+{% block title %}Café Item &amp; Feedback Report — {{ restaurant_name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
@@ -20,14 +20,17 @@
         flex-wrap: wrap;
         gap: 14px;
         margin-bottom: 22px;
+        border-bottom: 1px solid #3d2c22;
+        padding-bottom: 14px;
     }
     .dash-header h1 {
         margin: 0;
         font-size: clamp(1.3rem, 2vw, 1.85rem);
+        color: #faf5ef;
     }
     .dash-header .sub {
         margin: 4px 0 0;
-        color: #94a3b8;
+        color: #b8a799;
         font-size: 0.9rem;
     }
     .header-nav-btns {
@@ -45,14 +48,14 @@
         font-weight: 800;
         font-size: 0.88rem;
         text-decoration: none;
-        border: 1px solid #475569;
-        background: #1e293b;
-        color: #f8fafc;
+        border: 1px solid #523b2d;
+        background: #281d17;
+        color: #faf5ef;
         cursor: pointer;
         white-space: nowrap;
     }
     .nav-pill-btn:hover {
-        background: #334155;
+        background: #36261d;
     }
     .report-grid {
         display: grid;
@@ -63,25 +66,47 @@
     @media (max-width: 960px) {
         .report-grid { grid-template-columns: 1fr; }
     }
+    .sellers-split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        font-size: 0.86rem;
+    }
+    @media (max-width: 560px) {
+        .sellers-split { grid-template-columns: 1fr; }
+    }
     .mgr-card {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: #1d1511;
+        border: 1px solid #3d2c22;
         border-radius: 14px;
         padding: clamp(16px, 1.8vw, 24px);
     }
+    .mgr-card h2 {
+        color: #faf5ef;
+    }
     .sub-box {
-        background: #0f172a;
-        border: 1px solid #334155;
+        background: #140e0b;
+        border: 1px solid #3d2c22;
         border-radius: 12px;
         padding: 14px;
+        font-variant-numeric: tabular-nums;
     }
     .mgr-input {
         padding: 7px 10px;
         border-radius: 8px;
-        border: 1px solid #475569;
-        background: #0f172a;
-        color: #f8fafc;
+        border: 1px solid #4f392c;
+        background: #120d0a;
+        color: #faf5ef;
         font-size: 0.88rem;
+    }
+    .btn-load-month {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #1c110a;
+        border: none;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-weight: 800;
+        cursor: pointer;
     }
 </style>
 {% endblock %}
@@ -90,8 +115,8 @@
 <div class="dashboard-shell">
     <header class="dash-header">
         <div>
-            <h1>📈 {{ restaurant_name }} — Dish &amp; Feedback Report</h1>
-            <p class="sub">Month: <strong>{{ selected_month }}</strong> • Top/Low Sellers &amp; Guest Feedback</p>
+            <h1>☕ {{ restaurant_name }} — Café Item &amp; Feedback Report</h1>
+            <p class="sub">Month: <strong>{{ selected_month }}</strong> • Top/Low Café Sellers &amp; Guest Feedback</p>
         </div>
         <div class="header-nav-btns">
             <a href="{% url 'manager_dashboard' restro_slug %}?report_month={{ selected_month }}" class="nav-pill-btn">← Back to Manager</a>
@@ -106,36 +131,36 @@
 
     <div class="mgr-card" style="margin-bottom: 20px;">
         <form method="GET" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0;">
-            <label for="reportMonthSelect" style="font-weight:700; color:#cbd5e1;">Filter Month:</label>
+            <label for="reportMonthSelect" style="font-weight:700; color:#e7dacb;">Filter Month:</label>
             <input id="reportMonthSelect" type="month" name="report_month" value="{{ selected_month }}" class="mgr-input">
-            <button type="submit" style="background:#3b82f6; color:#fff; border:none; padding:8px 14px; border-radius:8px; font-weight:800; cursor:pointer;">Load Month</button>
+            <button type="submit" class="btn-load-month">Load Month</button>
         </form>
     </div>
 
     <div class="report-grid">
         <section class="mgr-card">
-            <h2 style="margin-top:0;">🔥 Top Sellers &amp; Low Movers ({{ selected_month }})</h2>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; font-size:0.86rem;">
+            <h2 style="margin-top:0;">🔥 Top Café Sellers &amp; Low Movers ({{ selected_month }})</h2>
+            <div class="sellers-split">
                 <div class="sub-box">
-                    <div style="color:#34d399; font-weight:800; margin-bottom:6px;">Top Dishes</div>
+                    <div style="color:#34d399; font-weight:800; margin-bottom:6px;">Top Café Items</div>
                     {% for d in top_dishes %}
-                    <div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px dashed #1e293b;">
+                    <div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px dashed #3d2c22;">
                         <span>{{ d.name }}</span>
                         <strong>{{ d.qty }} sold (₹{{ d.revenue }})</strong>
                     </div>
                     {% empty %}
-                    <small style="color:#64748b;">No dish sales yet.</small>
+                    <small style="color:#b8a799;">No café item sales yet.</small>
                     {% endfor %}
                 </div>
                 <div class="sub-box">
                     <div style="color:#fbbf24; font-weight:800; margin-bottom:6px;">Low Movers</div>
                     {% for d in low_dishes %}
-                    <div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px dashed #1e293b;">
+                    <div style="display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px dashed #3d2c22;">
                         <span>{{ d.name }}</span>
                         <span>{{ d.qty }} sold</span>
                     </div>
                     {% empty %}
-                    <small style="color:#64748b;">No dishes.</small>
+                    <small style="color:#b8a799;">No café items.</small>
                     {% endfor %}
                 </div>
             </div>
@@ -145,14 +170,14 @@
             <h2 style="margin-top:0;">⭐ Recent Feedback{% if avg_rating %} ({{ avg_rating }}★ across {{ feedback_count }}){% endif %}</h2>
             <div class="sub-box" style="font-size:0.86rem;">
                 {% for fb in recent_feedback %}
-                <div style="padding:7px 0; border-bottom:1px dashed #1e293b;">
+                <div style="padding:7px 0; border-bottom:1px dashed #3d2c22;">
                     <strong style="color:#fbbf24;">{{ fb.rating }}★</strong>
-                    {% if fb.table %}<span style="color:#94a3b8;">(Table {{ fb.table.number }})</span>{% endif %}
+                    {% if fb.table %}<span style="color:#b8a799;">(Table {{ fb.table.number }})</span>{% endif %}
                     — <span>{{ fb.get_issue_tag_display }}</span>
-                    {% if fb.comment %}<div style="color:#cbd5e1; font-size:0.82rem; margin-top:2px;">“{{ fb.comment }}”</div>{% endif %}
+                    {% if fb.comment %}<div style="color:#e7dacb; font-size:0.82rem; margin-top:2px;">“{{ fb.comment }}”</div>{% endif %}
                 </div>
                 {% empty %}
-                <small style="color:#64748b;">No guest feedback submitted yet.</small>
+                <small style="color:#b8a799;">No guest feedback submitted yet.</small>
                 {% endfor %}
             </div>
         </section>

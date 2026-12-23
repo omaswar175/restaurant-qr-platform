@@ -81,8 +81,8 @@ def restaurant_staff_required(require_manager=False, json_response=False):
                 return redirect(f"/admin/login/?next={request.path}")
             if not user_can_access_restaurant(request.user, restaurant, require_manager=require_manager):
                 if json_response:
-                    return JsonResponse({"error": "You do not have access to this restaurant."}, status=403)
-                raise PermissionDenied("You do not have access to this restaurant.")
+                    return JsonResponse({"error": "You do not have access to this cafe."}, status=403)
+                raise PermissionDenied("You do not have access to this cafe.")
             request.restaurant = restaurant
             return view_func(request, restro_slug, *args, **kwargs)
         return _wrapped
@@ -263,10 +263,10 @@ def estimate_wait_minutes(tables):
     if tables.filter(status="BILL").exists():
         return 5
     if tables.filter(status="EATING").exists():
-        return 15
+        return 12
     if tables.filter(status="PREPARING").exists():
-        return 20
-    return 25 if tables.exists() else 0
+        return 15
+    return 20 if tables.exists() else 0
 
 
 def sync_table_status_from_orders(restaurant, table):
@@ -381,18 +381,19 @@ def build_upsell_catalog(restaurant, menu_items):
     items_list = list(menu_items)
     by_id = {it.id: it for it in items_list}
     paired_categories = {
-        "STARTERS": ["BEVERAGES", "BREADS", "DESSERTS"],
-        "MAINS": ["BREADS", "BEVERAGES", "DESSERTS"],
-        "BREADS": ["MAINS", "BEVERAGES"],
-        "BEVERAGES": ["STARTERS", "DESSERTS"],
-        "DESSERTS": ["BEVERAGES", "STARTERS"],
+        "ESPRESSO": ["BAKERY", "PASTRIES", "COMBOS"],
+        "COLD_BREW": ["BAKERY", "PASTRIES", "COMBOS"],
+        "TEA_MATCHA": ["BAKERY", "PASTRIES"],
+        "BAKERY": ["ESPRESSO", "COLD_BREW", "TEA_MATCHA"],
+        "PASTRIES": ["ESPRESSO", "COLD_BREW", "TEA_MATCHA"],
+        "COMBOS": ["COLD_BREW", "PASTRIES"],
     }
     catalog = {}
     for item in items_list:
         explicit = [u for u in item.upsell_items.all() if u.is_available and u.id != item.id]
         suggestions = explicit[:3]
         if len(suggestions) < 2:
-            preferred_cats = paired_categories.get(item.category, ["BEVERAGES", "DESSERTS"])
+            preferred_cats = paired_categories.get(item.category, ["BAKERY", "PASTRIES"])
             for cat in preferred_cats:
                 for cand in items_list:
                     if cand.id != item.id and cand.category == cat and all(s.id != cand.id for s in suggestions):
@@ -419,10 +420,11 @@ def base_context(restaurant):
     rzp_key_id, _ = get_razorpay_credentials()
     return {
         "brand_name": getattr(settings, "BRAND_NAME", "AVEGA"),
+        "venue_label": "Cafe",
         "restaurant": restaurant,
         "restro_slug": restaurant.slug,
         "restaurant_name": restaurant.name,
-        "restaurant_upi_id": restaurant.upi_id or "restaurant@upi",
+        "restaurant_upi_id": restaurant.upi_id or "cafe@upi",
         "gst_percent": restaurant.gst_percent,
         "enforce_geofence": restaurant.enforce_geofence,
         "razorpay_key_id": rzp_key_id,
@@ -440,10 +442,10 @@ def platform_home(request):
             return redirect("customer_menu", restro_slug=first.slug, table_slug=first_table.slug)
         return redirect("customer_waitlist", restro_slug=first.slug)
     return HttpResponse(
-        f"<h2>{brand} Multi-Restaurant Platform</h2><ul>"
+        f"<h2>{brand} Multi-Cafe Platform</h2><ul>"
         + "".join(
             f'<li><strong>{r.name}</strong> — <a href="/{r.slug}/waitlist/">Waitlist</a> | '
-            f'<a href="/{r.slug}/staff/manager/">Manager</a> | <a href="/{r.slug}/kds/">KDS</a></li>'
+            f'<a href="/{r.slug}/staff/manager/">Manager</a> | <a href="/{r.slug}/kds/">Barista KDS</a></li>'
             for r in restaurants
         )
         + "</ul>"
@@ -836,7 +838,7 @@ def staff_floor_map(request, restro_slug):
         if action == "add_waitlist":
             guest_name = request.POST.get("guest_name", "").strip()[:100]
             phone = request.POST.get("phone", "").strip()[:20]
-            party_size = safe_int(request.POST.get("party_size"), default=4, min_val=1, max_val=20)
+            party_size = safe_int(request.POST.get("party_size"), default=2, min_val=1, max_val=20)
             notes = request.POST.get("notes", "").strip()[:150]
             if guest_name:
                 with transaction.atomic():
@@ -965,7 +967,7 @@ def api_place_order(request, restro_slug, table_slug):
         or (user_epoch is not None and user_epoch != current_epoch)
     ):
         return JsonResponse(
-            {"error": "This dining session has ended. Please scan the table QR code again to start a new order."},
+            {"error": "This cafe session has ended. Please scan the table QR code again to start a new order."},
             status=403,
         )
 
@@ -973,7 +975,7 @@ def api_place_order(request, restro_slug, table_slug):
         user_lat = data.get("lat")
         user_lon = data.get("lon")
         if user_lat is None or user_lon is None:
-            return JsonResponse({"error": "Location permission is required to place a table order."}, status=403)
+            return JsonResponse({"error": "Location permission is required to place a cafe order."}, status=403)
         try:
             dist = calculate_distance_meters(
                 restaurant.latitude,
@@ -985,7 +987,7 @@ def api_place_order(request, restro_slug, table_slug):
             return JsonResponse({"error": "Invalid location coordinates."}, status=400)
         if dist > restaurant.geofence_radius_meters:
             return JsonResponse(
-                {"error": f"You are {int(dist)}m away. Please order from inside the restaurant."},
+                {"error": f"You are {int(dist)}m away. Please order from inside the cafe."},
                 status=403,
             )
 
@@ -994,7 +996,7 @@ def api_place_order(request, restro_slug, table_slug):
         return JsonResponse({"error": "Cart is empty or invalid."}, status=400)
 
     loyalty_phone = normalize_phone(data.get("loyalty_phone") or data.get("phone"))
-    allowed_spices = {"Mild", "Medium", "Spicy"}
+    allowed_spices = {"Mild", "Medium", "Spicy", "Regular", "Hot", "Iced"}
     combo_map = {
         c.id: c
         for c in PromoCombo.objects.filter(restaurant=restaurant, is_active=True).prefetch_related("items")
@@ -1042,9 +1044,9 @@ def api_place_order(request, restro_slug, table_slug):
                 combo_id = safe_int(entry.get("id"), default=0, min_val=0, max_val=999999)
 
             qty = safe_int(entry.get("qty", 1), default=1, min_val=1, max_val=500)
-            spice = str(entry.get("spice", "Medium"))
+            spice = str(entry.get("spice", "Regular"))
             if spice not in allowed_spices:
-                spice = "Medium"
+                spice = "Regular"
             portion = str(entry.get("portion", "Regular"))[:20]
             guest_note = str(entry.get("notes", "")).strip()[:200]
             is_upsell = bool(entry.get("is_upsell", False))
@@ -1182,7 +1184,7 @@ def api_place_order(request, restro_slug, table_slug):
 def api_call_waiter(request, restro_slug, table_slug):
     restaurant = get_restaurant_or_404(restro_slug)
     if is_rate_limited(request, f"alert:{restaurant.slug}:{table_slug}", limit=6, window_secs=60):
-        return JsonResponse({"error": "Alert already sent. Staff will assist you shortly."}, status=429)
+        return JsonResponse({"error": "Alert already sent. Barista team will assist you shortly."}, status=429)
 
     data = parse_json_body(request)
     if data is None:
@@ -1240,7 +1242,7 @@ def api_update_order_status(request, restro_slug, order_id):
         if new_status == "PREPARING":
             order.prep_started_at = timezone.now()
             update_fields.append("prep_started_at")
-            order.estimated_mins = safe_int(est_mins, default=15, min_val=1, max_val=180)
+            order.estimated_mins = safe_int(est_mins, default=8, min_val=1, max_val=180)
             update_fields.append("estimated_mins")
 
         order.save(update_fields=update_fields)
@@ -1451,7 +1453,7 @@ def api_complete_payment(request, restro_slug, table_slug):
             )
         if any(not o.bill_approved for o in unpaid):
             return JsonResponse(
-                {"error": "Waiting for the manager to review and open your bill before payment."},
+                {"error": "Waiting for the cafe manager to review and open your bill before payment."},
                 status=403,
             )
 
@@ -1703,8 +1705,8 @@ def manager_dashboard(request, restro_slug):
         if action == "add_table":
             raw_num = request.POST.get("number", "").strip().upper().lstrip("T")
             table_num = safe_int(raw_num, default=0, min_val=1, max_val=999)
-            capacity = safe_int(request.POST.get("capacity"), default=4, min_val=1, max_val=30)
-            wifi_ssid = request.POST.get("wifi_ssid", f"{restaurant.name}_Guest").strip()[:60]
+            capacity = safe_int(request.POST.get("capacity"), default=2, min_val=1, max_val=30)
+            wifi_ssid = request.POST.get("wifi_ssid", f"{restaurant.name}_CafeWiFi").strip()[:60]
             wifi_password = request.POST.get("wifi_password", "welcome2026").strip()[:60]
             if table_num > 0:
                 slug = f"t{table_num}"
@@ -1724,10 +1726,10 @@ def manager_dashboard(request, restro_slug):
 
         elif action == "add_menu":
             name = request.POST.get("name", "").strip()[:120]
-            category = request.POST.get("category", "MAINS")
-            station = request.POST.get("station", "CURRY")
+            category = request.POST.get("category", "ESPRESSO")
+            station = request.POST.get("station", "BARISTA")
             price = safe_decimal(request.POST.get("price"), default=Decimal("0.00"), min_val=Decimal("1.00"))
-            prep_time = safe_int(request.POST.get("prep_time"), default=12, min_val=1, max_val=180)
+            prep_time = safe_int(request.POST.get("prep_time"), default=8, min_val=1, max_val=180)
             description = request.POST.get("description", "").strip()[:500]
             allergens = request.POST.get("allergens", "").strip()[:120]
             image_url = request.POST.get("image_url", "").strip()[:300]
@@ -1757,7 +1759,7 @@ def manager_dashboard(request, restro_slug):
                 ]
                 if upsell_ids:
                     new_item.upsell_items.set(MenuItem.objects.filter(restaurant=restaurant, id__in=upsell_ids))
-                message = f"'{name}' added to the live menu!"
+                message = f"'{name}' added to the live cafe menu!"
 
         elif action == "update_menu_item":
             item = get_object_or_404(MenuItem, id=request.POST.get("item_id"), restaurant=restaurant)
@@ -1783,14 +1785,14 @@ def manager_dashboard(request, restro_slug):
                     is_active=True,
                 )
                 combo.items.set(matched_items)
-                message = f"Combo '{title}' (₹{combo_price}) is now live on the menu!"
+                message = f"Combo '{title}' (₹{combo_price}) is now live on the cafe menu!"
 
         elif action == "toggle_combo_active":
             combo = get_object_or_404(PromoCombo, id=request.POST.get("combo_id"), restaurant=restaurant)
             combo.is_active = not combo.is_active
             combo.save(update_fields=["is_active"])
             message = (
-                f"Combo offer '{combo.title}' is now LIVE on the menu!"
+                f"Combo offer '{combo.title}' is now LIVE on the cafe menu!"
                 if combo.is_active
                 else f"Combo offer '{combo.title}' ended and removed from the customer menu!"
             )

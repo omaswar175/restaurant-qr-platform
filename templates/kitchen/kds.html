@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Live KDS — {{ restaurant_name }} | {{ brand_name }}{% endblock %}
+{% block title %}Live Barista KDS — {{ restaurant_name }} | {{ brand_name }}{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 <style>
@@ -325,7 +325,7 @@
     <div class="kds-header">
         <div class="kds-title-group">
             <span class="kds-brand-badge">{{ brand_name }}</span>
-            <h1>🔥 Live KDS — {{ restaurant_name }}</h1>
+            <h1>☕ Live Barista KDS — {{ restaurant_name }}</h1>
             <span class="kds-live-pill">● {{ orders|length }} Active Ticket{{ orders|length|pluralize }}</span>
             <span class="kds-clock" id="kdsLiveClock">--:--:--</span>
         </div>
@@ -355,8 +355,8 @@
                     <span class="ticket-table-title">Table {{ order.table.number }} • #{{ order.token_number }}</span>
                     <span id="status-label-{{ order.id }}">
                         {% if order.status == 'PREPARING' %}
-                            <span class="timer-badge" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:15 }}">
-                                🔥 {{ order.estimated_mins|default:15 }}:00 left
+                            <span class="timer-badge" data-start="{{ order.prep_started_at|date:'c' }}" data-mins="{{ order.estimated_mins|default:8 }}">
+                                ☕ {{ order.estimated_mins|default:8 }}:00 left
                             </span>
                         {% else %}
                             <span class="ticket-status-tag">New Order</span>
@@ -385,7 +385,7 @@
                     </div>
                     <button type="button"
                             class="btn-del-item"
-                            title="Remove this dish from order"
+                            title="Remove this item from order"
                             onclick="deleteKdsOrderItem({{ order.id }}, {{ item.id }}, '{{ item.menu_item.name|escapejs }}', this)">
                         ✕
                     </button>
@@ -397,11 +397,11 @@
                 {% if order.status == 'PENDING' %}
                 <div class="eta-pills" data-order="{{ order.id }}">
                     <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 5, this)">5 min</button>
-                    <button type="button" class="eta-btn active" onclick="selectEta({{ order.id }}, 15, this)">15 min</button>
+                    <button type="button" class="eta-btn active" onclick="selectEta({{ order.id }}, 8, this)">8 min</button>
+                    <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 12, this)">12 min</button>
                     <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 20, this)">20 min</button>
-                    <button type="button" class="eta-btn" onclick="selectEta({{ order.id }}, 30, this)">30 min</button>
                 </div>
-                <button type="button" class="btn-start" onclick="startCooking({{ order.id }}, this)">👨‍🍳 Start Cooking</button>
+                <button type="button" class="btn-start" onclick="startCooking({{ order.id }}, this)">☕ Start Prep</button>
                 {% else %}
                 <button type="button" class="btn-ready" onclick="markReady({{ order.id }}, this)">✓ Mark Served</button>
                 {% endif %}
@@ -414,7 +414,7 @@
         </div>
         {% empty %}
         <div class="kds-empty-state">
-            ✅ All caught up! Waiting for incoming table orders...
+            ✅ All caught up! Waiting for incoming café orders...
         </div>
         {% endfor %}
     </div>
@@ -425,6 +425,7 @@
 <script>
 const RESTRO_SLUG = "{{ restro_slug|escapejs }}";
 const KDS_AUDIO_KEY = `kds_audio_enabled_${RESTRO_SLUG}`;
+const DEFAULT_PREP_MINS = 8;
 const selectedEtas = {};
 let audioCtx = null;
 
@@ -564,7 +565,7 @@ function playLoudKitchenBell() {
 
 function formatSpokenOrder(tableNumber) {
     const cleanTable = String(tableNumber || "").trim();
-    return cleanTable ? `New order for Table ${cleanTable}.` : "New order received.";
+    return cleanTable ? `New cafe order for Table ${cleanTable}.` : "New cafe order received.";
 }
 
 function announceNewOrder(tableNumber, items, onComplete, forcePlay = false) {
@@ -619,7 +620,7 @@ function updateTicketCountPill() {
     }
     const grid = document.getElementById("kdsGrid");
     if (grid && count === 0 && !grid.querySelector(".kds-empty-state")) {
-        grid.innerHTML = `<div class="kds-empty-state">✅ All caught up! Waiting for incoming table orders...</div>`;
+        grid.innerHTML = `<div class="kds-empty-state">✅ All caught up! Waiting for incoming café orders...</div>`;
     }
 }
 
@@ -627,11 +628,11 @@ function tickAllTimers() {
     document.querySelectorAll(".timer-badge[data-start]").forEach(el => {
         const parsedStart = new Date(el.dataset.start).getTime();
         const start = Number.isFinite(parsedStart) ? Math.min(parsedStart, Date.now()) : Date.now();
-        const totalMs = (parseInt(el.dataset.mins, 10) || 15) * 60000;
+        const totalMs = (parseInt(el.dataset.mins, 10) || DEFAULT_PREP_MINS) * 60000;
         const leftMs = Math.max(0, (start + totalMs) - Date.now());
         const mins = Math.floor(leftMs / 60000);
         const secs = Math.floor((leftMs % 60000) / 1000).toString().padStart(2, "0");
-        el.textContent = leftMs > 0 ? `🔥 ${mins}:${secs} left` : `⚠️ Due Now`;
+        el.textContent = leftMs > 0 ? `☕ ${mins}:${secs} left` : `⚠️ Due Now`;
     });
 }
 setInterval(tickAllTimers, 1000);
@@ -644,7 +645,7 @@ function renderPreparingTicketUI(orderId, mins, startIso) {
 
     const labelEl = document.getElementById(`status-label-${orderId}`);
     if (labelEl) {
-        labelEl.innerHTML = `<span class="timer-badge" data-start="${startIso}" data-mins="${mins}">🔥 ${mins}:00 left</span>`;
+        labelEl.innerHTML = `<span class="timer-badge" data-start="${startIso}" data-mins="${mins}">☕ ${mins}:00 left</span>`;
     }
 
     const actionsEl = ticketEl.querySelector(".ticket-actions");
@@ -660,7 +661,7 @@ async function startCooking(orderId, btnEl) {
     if (mutatingOrders.has(orderId)) return;
     mutatingOrders.add(orderId);
 
-    const mins = selectedEtas[orderId] || 15;
+    const mins = selectedEtas[orderId] || DEFAULT_PREP_MINS;
     const optimisticIso = new Date().toISOString();
     renderPreparingTicketUI(orderId, mins, optimisticIso);
 
@@ -916,7 +917,7 @@ function connectKdsWebSocket() {
                 if (data.status === "PREPARING" && data.order_id && !mutatingOrders.has(Number(data.order_id))) {
                     renderPreparingTicketUI(
                         data.order_id,
-                        data.estimated_mins || 15,
+                        data.estimated_mins || DEFAULT_PREP_MINS,
                         data.prep_started_at || new Date().toISOString()
                     );
                 } else if (data.status === "SERVED" || data.status === "PAID") {

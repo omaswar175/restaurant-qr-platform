@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Join Waiting List — {{ restaurant_name }}{% endblock %}
+{% block title %}Join Café Waiting List — {{ restaurant_name }}{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/customer.css' %}">{% endblock %}
 
 {% block content %}
@@ -9,22 +9,22 @@
     <header class="top-bar">
         <div>
             <h1>{{ restaurant_name }}</h1>
-            <span class="badge">Live Digital Waiting List • First-Come, First-Served</span>
+            <span class="badge">Live Café Waiting List • First-Come, First-Served</span>
         </div>
     </header>
 
     {% if entry and entry.status == "SEATED" and entry.assigned_table %}
     <section class="bill-card" data-waitlist-status="SEATED" style="text-align:center; border:2px solid #10b981;">
-        <h2 style="color:#059669; margin-top:0;">🎉 Your Table is Ready!</h2>
-        <p style="font-size:1.1rem;">Welcome <strong>{{ entry.guest_name }}</strong> ({{ entry.party_size }} Members)</p>
+        <h2 style="color:#059669; margin-top:0;">☕ Your Table is Ready!</h2>
+        <p style="font-size:1.1rem;">Welcome <strong>{{ entry.guest_name }}</strong> ({{ entry.party_size }} Guest{{ entry.party_size|pluralize }})</p>
         <div style="background:#ecfdf5; padding:14px; border-radius:12px; font-size:1.3rem; font-weight:800; color:#065f46; margin:12px 0;">
             Proceed to Table {{ entry.assigned_table.number }}
         </div>
         <a href="{% url 'customer_menu' restro_slug entry.assigned_table.slug %}?qr=1" class="btn-primary full-width" style="display:block; text-decoration:none;">
-            Open Table {{ entry.assigned_table.number }} Menu →
+            Open Table {{ entry.assigned_table.number }} Café Menu →
         </a>
         <a href="{% url 'customer_waitlist' restro_slug %}?new=1"
-           style="display:block; margin-top:14px; color:#64748b; font-size:0.86rem; font-weight:600; text-decoration:underline;">
+           style="display:block; margin-top:14px; color:#6e5a4f; font-size:0.86rem; font-weight:600; text-decoration:underline;">
             New Visit? Join Waiting List Again →
         </a>
     </section>
@@ -35,52 +35,52 @@
             LIVE QUEUE TICKET #{{ entry.id }}
         </span>
         <h2 style="margin:12px 0 4px;">{{ entry.guest_name }}</h2>
-        <p style="color:#64748b; margin:0 0 16px;">Party of <strong>{{ entry.party_size }} Members</strong> (including you)</p>
+        <p style="color:#6e5a4f; margin:0 0 16px;">Party of <strong>{{ entry.party_size }} Guest{{ entry.party_size|pluralize }}</strong> (including you)</p>
 
-        <div style="background:#0f172a; color:#f8fafc; border-radius:14px; padding:18px; margin-bottom:14px;">
-            <div style="font-size:0.82rem; color:#94a3b8; text-transform:uppercase; letter-spacing:1px;">Your Queue Position</div>
-            <div style="font-size:2.6rem; font-weight:900; color:#fbbf24; line-height:1.1; margin:6px 0;">
+        <div style="background:#1c1410; color:#faf5ef; border:1px solid #3d2c22; border-radius:14px; padding:18px; margin-bottom:14px;">
+            <div style="font-size:0.82rem; color:#d6c7b8; text-transform:uppercase; letter-spacing:1px;">Your Queue Position</div>
+            <div style="font-size:2.6rem; font-weight:900; color:#fbbf24; line-height:1.1; margin:6px 0; font-variant-numeric:tabular-nums;">
                 #{{ queue_position }}
             </div>
-            <div style="font-size:0.88rem; color:#cbd5e1;">
+            <div style="font-size:0.88rem; color:#e7dacb;">
                 Est. Wait: <strong>~{{ est_wait_mins }} mins</strong> • Strict First-Come, First-Served
             </div>
         </div>
 
-        <p style="font-size:0.85rem; color:#475569;">
-            Keep this page open—it updates automatically the moment your table is assigned!
+        <p style="font-size:0.85rem; color:#5c493d;">
+            Keep this page open—it updates automatically the moment your café table is assigned!
         </p>
         <a href="{% url 'customer_waitlist' restro_slug %}?new=1"
-           style="display:inline-block; margin-top:6px; color:#64748b; font-size:0.82rem; text-decoration:underline;">
-            Register Another Family →
+           style="display:inline-block; margin-top:6px; color:#6e5a4f; font-size:0.82rem; text-decoration:underline;">
+            Register Another Guest / Group →
         </a>
     </section>
 
     {% else %}
     <section class="bill-card" data-waitlist-status="FORM">
-        <h2 style="margin-top:0;">Join the Waiting List</h2>
-        <p style="color:#64748b; font-size:0.9rem;">
-            Currently <strong>{{ total_waiting }}</strong> {% if total_waiting == 1 %}family{% else %}families{% endif %} ahead • Est. wait <strong>~{{ est_wait_mins }} mins</strong>.
+        <h2 style="margin-top:0;">Join the Café Waiting List</h2>
+        <p style="color:#6e5a4f; font-size:0.9rem;">
+            Currently <strong>{{ total_waiting }}</strong> {% if total_waiting == 1 %}party{% else %}parties{% endif %} ahead • Est. wait <strong>~{{ est_wait_mins }} mins</strong>.
         </p>
 
         <form method="POST" id="waitlistJoinForm">
             {% csrf_token %}
-            <label style="display:block; margin-bottom:12px; font-weight:600;">
+            <label style="display:block; margin-bottom:12px; font-weight:600; color:#1c1410;">
                 Your Name
-                <input type="text" name="guest_name" placeholder="e.g., Ram" required
-                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
+                <input type="text" name="guest_name" placeholder="e.g., Aarav" required
+                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #d6c7b8; background:#faf6f0; color:#1c1410; box-sizing:border-box;">
             </label>
 
-            <label style="display:block; margin-bottom:12px; font-weight:600;">
-                Total Members (including you)
-                <input type="number" name="party_size" value="4" min="1" max="20" required
-                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
+            <label style="display:block; margin-bottom:12px; font-weight:600; color:#1c1410;">
+                Total Guests (including you)
+                <input type="number" name="party_size" value="2" min="1" max="20" required
+                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #d6c7b8; background:#faf6f0; color:#1c1410; box-sizing:border-box;">
             </label>
 
-            <label style="display:block; margin-bottom:16px; font-weight:600;">
+            <label style="display:block; margin-bottom:16px; font-weight:600; color:#1c1410;">
                 Mobile Number (optional)
                 <input type="tel" name="phone" placeholder="e.g., 9876543210"
-                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #cbd5e1; box-sizing:border-box;">
+                       style="width:100%; padding:11px; margin-top:6px; border-radius:10px; border:1px solid #d6c7b8; background:#faf6f0; color:#1c1410; box-sizing:border-box;">
             </label>
 
             <button type="submit" id="waitlistSubmitBtn" class="btn-primary full-width">Get My Queue Number →</button>

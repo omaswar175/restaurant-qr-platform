@@ -41,7 +41,7 @@ if (typeof window.getSafeCSRFToken !== "function") {
         if (evt === "WAITER_ALERT") {
             const reasonEl = document.getElementById(`table-reason-${data.table}`);
             if (reasonEl && data.alert_type) {
-                reasonEl.textContent = `🔔 ${data.alert_type}`;
+                reasonEl.textContent = `☕ ${data.alert_type}`;
             }
         }
 
@@ -70,6 +70,7 @@ if (typeof window.getSafeCSRFToken !== "function") {
         }
         try {
             rtSocket = new WebSocket(`${wsProto}${window.location.host}/ws/live${window.getRestroPrefix()}/`);
+            window.socket = rtSocket;
             rtSocket.onmessage = handleRealtimeMessage;
             rtSocket.onclose = () => {
                 reconnectTimer = setTimeout(connectRealtime, 2500);
@@ -85,7 +86,6 @@ if (typeof window.getSafeCSRFToken !== "function") {
     }
 
     connectRealtime();
-    window.socket = rtSocket;
 })();
 
 async function markOrderReady(orderId) {
@@ -117,7 +117,7 @@ async function resolveAlert(alertId) {
         alertEl.remove();
         const feed = document.getElementById("alertsFeed");
         if (feed && feed.querySelectorAll(".alert-item").length === 0 && !document.getElementById("noAlertsMsg")) {
-            feed.innerHTML = `<p id="noAlertsMsg">All tables served — no pending alerts.</p>`;
+            feed.innerHTML = `<p id="noAlertsMsg">All café tables served — no pending barista/server alerts.</p>`;
         }
     } else {
         window.location.reload();

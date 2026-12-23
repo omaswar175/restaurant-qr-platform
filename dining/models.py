@@ -8,8 +8,8 @@ from django.utils import timezone
 
 class Restaurant(models.Model):
     name = models.CharField(max_length=120)
-    slug = models.SlugField(unique=True, help_text="URL slug, e.g., spice-garden, zaika-pune")
-    upi_id = models.CharField(max_length=100, default="restaurant@upi")
+    slug = models.SlugField(unique=True, help_text="URL slug, e.g., brew-house, roast-pune")
+    upi_id = models.CharField(max_length=100, default="cafe@upi")
     gst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("5.00"))
     enforce_geofence = models.BooleanField(default=False)
     latitude = models.FloatField(null=True, blank=True)
@@ -32,10 +32,10 @@ class RestaurantStaff(models.Model):
 
     class Meta:
         unique_together = ("user", "restaurant")
-        verbose_name_plural = "Restaurant Staff"
+        verbose_name_plural = "Cafe Staff"
 
     def __str__(self):
-        role = "Manager" if self.is_manager else "Staff"
+        role = "Manager" if self.is_manager else "Barista / Staff"
         return f"{self.user.username} -> {self.restaurant.name} ({role})"
 
 
@@ -43,8 +43,8 @@ class DiningTable(models.Model):
     STATUS_CHOICES = [
         ("AVAILABLE", "Free"),
         ("ORDERING", "Ordering"),
-        ("PREPARING", "Preparing Food"),
-        ("EATING", "Eating"),
+        ("PREPARING", "Preparing Order"),
+        ("EATING", "Dining / Sipping"),
         ("BILL", "Bill Requested"),
         ("HELP", "Needs Assistance"),
     ]
@@ -54,9 +54,9 @@ class DiningTable(models.Model):
     )
     number = models.PositiveIntegerField()
     slug = models.SlugField(help_text="e.g., t1, t5")
-    capacity = models.PositiveIntegerField(default=4)
+    capacity = models.PositiveIntegerField(default=2)
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="AVAILABLE")
-    wifi_ssid = models.CharField(max_length=60, default="Guest_WiFi_5G")
+    wifi_ssid = models.CharField(max_length=60, default="Cafe_WiFi_5G")
     wifi_password = models.CharField(max_length=60, default="welcome2026")
 
     class Meta:
@@ -73,16 +73,17 @@ class DiningTable(models.Model):
 
 class MenuItem(models.Model):
     STATION_CHOICES = [
-        ("TANDOOR", "Tandoor"),
-        ("CURRY", "Curry Kitchen"),
-        ("DRINKS", "Bar & Drinks"),
+        ("BARISTA", "Espresso & Hot Bar"),
+        ("COLD_BAR", "Cold Bar & Shakes"),
+        ("OVEN", "Bakery & Oven"),
     ]
     CATEGORY_CHOICES = [
-        ("STARTERS", "Starters"),
-        ("MAINS", "Main Course"),
-        ("BREADS", "Breads & Rice"),
-        ("BEVERAGES", "Beverages"),
-        ("DESSERTS", "Desserts"),
+        ("ESPRESSO", "Espresso & Coffee"),
+        ("COLD_BREW", "Cold Brew & Iced"),
+        ("TEA_MATCHA", "Tea & Matcha"),
+        ("BAKERY", "Bakery & Savories"),
+        ("PASTRIES", "Pastries & Desserts"),
+        ("COMBOS", "Cafe Combos"),
     ]
 
     restaurant = models.ForeignKey(
@@ -91,16 +92,16 @@ class MenuItem(models.Model):
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
     price = models.DecimalField(max_digits=8, decimal_places=2)
-    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="MAINS")
-    station = models.CharField(max_length=15, choices=STATION_CHOICES, default="CURRY")
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="ESPRESSO")
+    station = models.CharField(max_length=15, choices=STATION_CHOICES, default="BARISTA")
     is_veg = models.BooleanField(default=True)
-    prep_time_mins = models.PositiveIntegerField(default=15)
-    allergens = models.CharField(max_length=120, blank=True, help_text="e.g., Dairy, Nuts, Gluten")
+    prep_time_mins = models.PositiveIntegerField(default=8)
+    allergens = models.CharField(max_length=120, blank=True, help_text="e.g., Dairy, Nuts, Gluten, Soy")
     image_url = models.URLField(blank=True)
     customizations = models.JSONField(
         default=list,
         blank=True,
-        help_text='Optional add-ons/portions, e.g. [{"name": "Extra Cheese", "price": 40}]',
+        help_text='Optional add-ons/swaps, e.g. [{"name": "Oat Milk", "price": 50}, {"name": "Extra Shot", "price": 40}]',
     )
     upsell_items = models.ManyToManyField(
         "self",
@@ -167,8 +168,8 @@ class LoyaltyMember(models.Model):
 class Order(models.Model):
     STATUS_CHOICES = [
         ("PENDING", "Received"),
-        ("PREPARING", "Preparing"),
-        ("READY", "Ready to Serve"),
+        ("PREPARING", "Brewing / Preparing"),
+        ("READY", "Ready for Pickup / Serve"),
         ("SERVED", "Served"),
         ("PAYMENT_PENDING", "Awaiting Payment Verification"),
         ("PAID", "Paid"),
@@ -180,7 +181,7 @@ class Order(models.Model):
     table = models.ForeignKey(DiningTable, on_delete=models.CASCADE, related_name="orders")
     token_number = models.PositiveIntegerField(
         default=1,
-        help_text="Daily per-restaurant sequential order/ticket number (#1, #2, #3...)",
+        help_text="Daily per-cafe sequential order/token number (#1, #2, #3...)",
     )
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="PENDING")
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -235,7 +236,7 @@ class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     menu_item = models.ForeignKey(MenuItem, on_delete=models.PROTECT)
     quantity = models.PositiveIntegerField(default=1)
-    spice_level = models.CharField(max_length=20, default="Medium")
+    spice_level = models.CharField(max_length=20, default="Regular")
     portion = models.CharField(max_length=20, default="Regular")
     selected_customizations = models.JSONField(default=list, blank=True)
     notes = models.CharField(max_length=200, blank=True)
@@ -264,8 +265,8 @@ class CustomerFeedback(models.Model):
     ISSUE_CHOICES = [
         ("NONE", "No Issues — Great Experience"),
         ("SERVICE_SPEED", "Slow Service"),
-        ("FOOD_TASTE", "Food Taste / Quality"),
-        ("SPICE_LEVEL", "Spice Level"),
+        ("FOOD_TASTE", "Coffee / Food Quality"),
+        ("SPICE_LEVEL", "Sweetness / Temp"),
         ("PORTION_SIZE", "Portion Size"),
     ]
 
@@ -286,8 +287,8 @@ class CustomerFeedback(models.Model):
 class ServiceAlert(models.Model):
     ALERT_TYPES = [
         ("WATER", "Water Refill"),
-        ("NAPKINS", "Napkins / Cutlery"),
-        ("WAITER", "Call Waiter"),
+        ("NAPKINS", "Napkins / Stirrers"),
+        ("WAITER", "Call Barista / Staff"),
         ("BILL", "Request Bill"),
     ]
 
@@ -322,7 +323,7 @@ class WaitlistEntry(models.Model):
     )
     guest_name = models.CharField(max_length=100)
     phone = models.CharField(max_length=20, blank=True)
-    party_size = models.PositiveIntegerField(default=4)
+    party_size = models.PositiveIntegerField(default=2)
     is_priority = models.BooleanField(default=False)
     notes = models.CharField(max_length=150, blank=True)
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default="WAITING")
